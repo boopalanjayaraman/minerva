@@ -1,0 +1,11 @@
+
+---
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import AppHeader from '@/components/common/AppHeader.tsx'
+import LiveSessionContent from '@/components/live-session/LiveSessionContent.tsx'
+---
+
+<BaseLayout title="Live Clinical Session - Minerva">
+  <AppHeader client:load currentPath="live-session" userEmail="dr_smith@hospital.org" userAvatar="https://api.dicebear.com/7.x/avataaars/svg?seed=Sarah" />
+  <LiveSessionContent client:load />
+</BaseLayout>

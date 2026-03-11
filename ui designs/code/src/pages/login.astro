@@ -1,0 +1,62 @@
+
+---
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import LoginForm from '@/components/login/LoginForm'
+import { LOGIN_BACKGROUND_IMAGE } from '@/data/auth'
+---
+
+<BaseLayout title="Login - Minerva Healthcare AI Co-Pilot">
+  <div
+    class="min-h-screen w-full flex items-center justify-center bg-cover bg-center bg-no-repeat relative"
+    style={`background-image: url('${LOGIN_BACKGROUND_IMAGE}')`}
+  >
+    {/* Dark overlay for better text contrast */}
+    <div class="absolute inset-0 bg-black/40"></div>
+
+    {/* Content */}
+    <div class="relative z-10 w-full max-w-md px-4">
+      <div class="bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 rounded-lg shadow-lg p-8 md:p-10">
+        {/* Logo & Branding */}
+        <div class="flex flex-col items-center mb-8">
+          <div class="w-12 h-12 rounded-lg bg-primary flex items-center justify-center mb-4">
+            <svg
+              class="w-7 h-7 text-primary-foreground"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+              ></path>
+            </svg>
+          </div>
+          <h1 class="text-3xl font-bold text-foreground text-center">Minerva</h1>
+          <p class="text-sm text-muted-foreground text-center mt-2">
+            Healthcare AI Co-Pilot
+          </p>
+        </div>
+
+        {/* Description */}
+        <div class="mb-8 text-center">
+          <h2 class="text-xl font-semibold text-foreground mb-2">Welcome Back</h2>
+          <p class="text-sm text-muted-foreground">
+            Sign in with your healthcare credentials to access clinical sessions
+          </p>
+        </div>
+
+        {/* Login Form */}
+        <LoginForm client:load />
+
+        {/* Footer */}
+        <div class="mt-8 pt-6 border-t border-border text-center">
+          <p class="text-xs text-muted-foreground">
+            This is a secure healthcare application. All activities are logged for compliance.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</BaseLayout>

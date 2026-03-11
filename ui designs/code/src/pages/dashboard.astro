@@ -1,0 +1,11 @@
+
+---
+import BaseLayout from '@/layouts/BaseLayout.astro'
+import AppHeader from '@/components/common/AppHeader.tsx'
+import DashboardContent from '@/components/dashboard/DashboardContent.tsx'
+---
+
+<BaseLayout title="Dashboard - Minerva">
+  <AppHeader client:load currentPath="dashboard" />
+  <DashboardContent client:load />
+</BaseLayout>
