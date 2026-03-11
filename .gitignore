@@ -3,3 +3,6 @@ prompts/Initial_requirements_prompt.md.md
 backend/.env
 **/.env
 backend/.venv/
+frontend/node_modules/
+backend/src/__pycache__/
+**/__pycache__

@@ -15,6 +15,14 @@ info() { echo -e "${GREEN}[start]${NC} $1"; }
 info "Starting MongoDB..."
 docker compose -f backend/docker-compose.yml up -d
 
+# ── Frontend ──────────────────────────────────────────────────
+info "Starting frontend on http://localhost:3000"
+cd frontend
+npm run dev &
+FRONTEND_PID=$!
+cd ..
+info "Frontend PID: $FRONTEND_PID"
+
 # ── Backend ───────────────────────────────────────────────────
 info "Starting backend on http://localhost:8000"
 info "Swagger UI → http://localhost:8000/docs"
