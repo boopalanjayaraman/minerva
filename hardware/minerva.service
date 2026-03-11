@@ -1,0 +1,18 @@
+[Unit]
+Description=Minerva Hardware Client
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/minerva/hardware
+EnvironmentFile=/home/pi/minerva/hardware/.env
+ExecStart=/home/pi/minerva/hardware/.venv/bin/python main.py
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
