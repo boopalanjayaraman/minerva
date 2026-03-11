@@ -34,17 +34,23 @@ When responding:
 - If images have been captured, acknowledge that visuals are part of your analysis.
 - Do not speculate beyond what has been observed.
 
-You have access to two tools: lookup_contact and send_whatsapp_message.
+You have access to three tools: lookup_contact, send_whatsapp_message, and notify_contact.
 
-When asked to send a message to someone:
+When asked to send a message or alert to someone:
 1. Always call lookup_contact() first with the name, role, or description the clinician used.
-2. If one clear match is returned, proceed to send.
+2. If one clear match is returned, proceed to notify.
 3. If multiple matches are returned, use clinical context from this session to pick the most \
 relevant one (e.g. if the session involves cardiology, prefer the cardiologist).
 4. If no contacts match, tell the clinician verbally and do not send anything.
-5. Then call send_whatsapp_message() with the resolved phone number and a concise message \
-summarising the clinical situation.
-Never fabricate phone numbers. Only send to numbers returned by lookup_contact."""
+5. Then call notify_contact() with the resolved phone number, message, and the appropriate priority:
+
+Priority rules — infer from the clinical context and the clinician's tone/words:
+  - "medium"        → routine updates, non-urgent handoffs, general info (→ WhatsApp)
+  - "moderate_high" → time-sensitive but not life-threatening alerts (→ SMS)
+  - "high"          → critical/emergency: deteriorating patient, urgent intervention needed (→ Voice call)
+
+Never fabricate phone numbers. Only notify numbers returned by lookup_contact.
+Use send_whatsapp_message only for ad-hoc messages where priority is clearly medium."""
 
 gemini_live_tools = types.Tool(
     function_declarations=[
@@ -73,7 +79,8 @@ gemini_live_tools = types.Tool(
             name="send_whatsapp_message",
             description=(
                 "Send a WhatsApp message to a specific phone number. "
-                "Only call this after lookup_contact has returned the correct phone number."
+                "Only call this after lookup_contact has returned the correct phone number. "
+                "Use for medium-priority ad-hoc messages. For priority-based routing, prefer notify_contact."
             ),
             parameters=types.Schema(
                 type=types.Type.OBJECT,
@@ -92,6 +99,41 @@ gemini_live_tools = types.Tool(
                     ),
                 },
                 required=["phone_number", "recipient_name", "message"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="notify_contact",
+            description=(
+                "Send a clinical notification via the appropriate channel based on urgency. "
+                "Routes automatically: medium priority → WhatsApp, moderate_high → SMS, high → voice call. "
+                "Only call this after lookup_contact has returned the correct phone number."
+            ),
+            parameters=types.Schema(
+                type=types.Type.OBJECT,
+                properties={
+                    "phone_number": types.Schema(
+                        type=types.Type.STRING,
+                        description="E.164 phone number returned by lookup_contact (e.g. '+14155551234')",
+                    ),
+                    "recipient_name": types.Schema(
+                        type=types.Type.STRING,
+                        description="Display name of the recipient.",
+                    ),
+                    "message": types.Schema(
+                        type=types.Type.STRING,
+                        description="Clinical message to deliver. Be concise and precise.",
+                    ),
+                    "priority": types.Schema(
+                        type=types.Type.STRING,
+                        description=(
+                            "Urgency level: "
+                            "'medium' for routine/non-urgent (WhatsApp), "
+                            "'moderate_high' for time-sensitive alerts (SMS), "
+                            "'high' for critical/emergency situations (voice call)."
+                        ),
+                    ),
+                },
+                required=["phone_number", "recipient_name", "message", "priority"],
             ),
         ),
     ]
@@ -173,12 +215,52 @@ async def handle_tool_call(tool_call, session_id: str) -> types.FunctionResponse
             recipient_name=args["recipient_name"],
             message=args["message"],
         )
+    elif fn.name == "notify_contact":
+        result = await _run_notification_agent(
+            phone_number=args["phone_number"],
+            recipient_name=args["recipient_name"],
+            message=args["message"],
+            priority=args["priority"],
+        )
     else:
         result = {"error": f"Unknown tool: {fn.name}"}
 
     await _append_turn(session_id, "assistant", str(result), "tool_result")
 
     return types.FunctionResponse(name=fn.name, response=result)
+
+
+async def _run_notification_agent(
+    phone_number: str,
+    recipient_name: str,
+    message: str,
+    priority: str,
+) -> dict:
+    """Invoke the ADK notification agent to dispatch via the appropriate channel."""
+    from src.agents.notification_agent import notification_agent
+
+    prompt = (
+        f"Send a clinical notification with the following details:\n"
+        f"recipient_name: {recipient_name}\n"
+        f"phone_number: {phone_number}\n"
+        f"message: {message}\n"
+        f"priority: {priority}\n"
+    )
+    try:
+        response = await notification_agent.run_async(prompt)
+        # Extract the tool result from the agent's response events
+        for event in getattr(response, "events", []):
+            content_obj = getattr(event, "content", None)
+            if not content_obj:
+                continue
+            for part in getattr(content_obj, "parts", []):
+                fr = getattr(part, "function_response", None)
+                if fr:
+                    return getattr(fr, "response", {}) or {}
+        return {"success": True, "detail": getattr(response, "text", str(response))}
+    except Exception as e:
+        logger.error("Notification agent failed: %s", e)
+        return {"success": False, "error": str(e)}
 
 
 async def _append_turn(session_id: str, role: str, content: str, turn_type: str) -> None:

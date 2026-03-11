@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     TWILIO_ACCOUNT_SID: str
     TWILIO_AUTH_TOKEN: str
     TWILIO_WHATSAPP_FROM: str  # e.g. "whatsapp:+14155238886"
+    TWILIO_PHONE_FROM: str = ""  # E.164 Twilio number for SMS and voice calls, e.g. "+14155238886"
 
     # Hardware API key (bcrypt hash)
     DEVICE_API_KEY_HASH: str

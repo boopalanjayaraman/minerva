@@ -4,7 +4,7 @@ Maps Minerva session data to openEHR and writes it via EHRbase REST API.
 """
 import httpx
 from google.adk.agents import Agent
-from google.adk.tools import tool
+from google.adk.tools import FunctionTool
 
 from src.config import settings
 
@@ -45,7 +45,6 @@ Important:
 - Be clinically precise and concise."""
 
 
-@tool
 def create_ehr() -> dict:
     """Creates a new EHR record in EHRbase. Returns the full response including ehr_id."""
     r = httpx.post(
@@ -58,7 +57,6 @@ def create_ehr() -> dict:
     return r.json()
 
 
-@tool
 def post_composition(
     ehr_id: str,
     story: str,
@@ -118,7 +116,6 @@ def post_composition(
     return {"uid": uid, **data}
 
 
-@tool
 def mark_sync_failed(reason: str) -> dict:
     """
     Call this if EHR sync cannot be completed.
@@ -134,5 +131,9 @@ openehr_agent = Agent(
     name="openehr_sync_agent",
     description="Maps Minerva session data to openEHR and writes it to EHRbase.",
     instruction=OPENEHR_AGENT_SYSTEM_PROMPT,
-    tools=[create_ehr, post_composition, mark_sync_failed],
+    tools=[
+        FunctionTool(create_ehr),
+        FunctionTool(post_composition),
+        FunctionTool(mark_sync_failed),
+    ],
 )

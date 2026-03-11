@@ -53,6 +53,59 @@ async def lookup_contact(query: str) -> dict:
     }
 
 
+async def send_sms(
+    phone_number: str,
+    recipient_name: str,
+    message: str,
+) -> dict:
+    """
+    Tool: send_sms
+    Send an SMS text message via Twilio to a specific E.164 phone number.
+    """
+    client = TwilioClient(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
+    try:
+        msg = client.messages.create(
+            from_=settings.TWILIO_PHONE_FROM,
+            to=phone_number,
+            body=message,
+        )
+        logger.info("SMS sent to %s (%s): %s", recipient_name, phone_number, msg.sid)
+        return {"success": True, "recipient": recipient_name, "message_sid": msg.sid}
+    except Exception as e:
+        logger.error("SMS send failed to %s: %s", phone_number, e)
+        return {"success": False, "error": str(e)}
+
+
+async def make_voice_call(
+    phone_number: str,
+    recipient_name: str,
+    message: str,
+) -> dict:
+    """
+    Tool: make_voice_call
+    Place an outbound voice call via Twilio that reads the message aloud using TwiML <Say>.
+    """
+    client = TwilioClient(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
+    twiml = (
+        f"<Response>"
+        f"<Say voice='alice'>{message}</Say>"
+        f"<Pause length='1'/>"
+        f"<Say voice='alice'>This message was sent from Minerva clinical assistant. Goodbye.</Say>"
+        f"</Response>"
+    )
+    try:
+        call = client.calls.create(
+            from_=settings.TWILIO_PHONE_FROM,
+            to=phone_number,
+            twiml=twiml,
+        )
+        logger.info("Voice call placed to %s (%s): %s", recipient_name, phone_number, call.sid)
+        return {"success": True, "recipient": recipient_name, "call_sid": call.sid}
+    except Exception as e:
+        logger.error("Voice call failed to %s: %s", phone_number, e)
+        return {"success": False, "error": str(e)}
+
+
 async def send_whatsapp_message(
     phone_number: str,
     recipient_name: str,
