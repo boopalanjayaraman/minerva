@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 EHRBASE_URL = settings.EHRBASE_URL
 EHRBASE_TEMPLATE_ID = settings.EHRBASE_TEMPLATE_ID
+_EHRBASE_AUTH = (settings.EHRBASE_USERNAME, settings.EHRBASE_PASSWORD) if settings.EHRBASE_USERNAME else None
 
 
 async def run_agent_sync(session_id: str) -> None:
@@ -121,9 +122,11 @@ def _extract_result(result) -> tuple[str | None, str | None, str | None]:
                 continue
             resp = getattr(fr, "response", {}) or {}
             if "ehr_id" in resp:
-                ehr_id = resp["ehr_id"]
+                raw = resp["ehr_id"]
+                ehr_id = raw.get("value") if isinstance(raw, dict) else raw
             if "uid" in resp:
-                composition_uid = resp["uid"]
+                raw = resp["uid"]
+                composition_uid = raw.get("value") if isinstance(raw, dict) else raw
             elif "composition_uid" in resp:
                 composition_uid = resp["composition_uid"]
     return ehr_id, composition_uid, reasoning
@@ -177,7 +180,7 @@ async def ensure_template_uploaded() -> None:
     """
     for attempt in range(12):  # 12 × 5s = 60s
         try:
-            async with httpx.AsyncClient(timeout=5) as client:
+            async with httpx.AsyncClient(timeout=5, auth=_EHRBASE_AUTH) as client:
                 r = await client.get(f"{EHRBASE_URL}/definition/template/adl1.4")
                 if r.status_code == 200:
                     existing_ids = [t.get("template_id") for t in r.json()]
@@ -201,7 +204,7 @@ async def _upload_opt_file() -> None:
         return
     with open(opt_path, "rb") as f:
         content = f.read()
-    async with httpx.AsyncClient(timeout=15) as client:
+    async with httpx.AsyncClient(timeout=15, auth=_EHRBASE_AUTH) as client:
         r = await client.post(
             f"{EHRBASE_URL}/definition/template/adl1.4",
             headers={"Content-Type": "application/xml"},

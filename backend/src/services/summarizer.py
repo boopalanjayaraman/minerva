@@ -12,7 +12,7 @@ from src.config import settings
 
 logger = logging.getLogger(__name__)
 
-_client = genai.Client(api_key=settings.GEMINI_API_KEY)
+_client = genai.Client(vertexai=True, project=settings.GCP_PROJECT, location=settings.GCP_LOCATION)
 
 
 def _build_transcript(conversation: list[dict]) -> str:

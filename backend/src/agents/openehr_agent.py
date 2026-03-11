@@ -10,6 +10,7 @@ from src.config import settings
 
 EHRBASE_URL = settings.EHRBASE_URL
 EHRBASE_TEMPLATE_ID = settings.EHRBASE_TEMPLATE_ID
+_EHRBASE_AUTH = (settings.EHRBASE_USERNAME, settings.EHRBASE_PASSWORD) if settings.EHRBASE_USERNAME else None
 
 OPENEHR_AGENT_SYSTEM_PROMPT = """You are a clinical data mapping agent for the Minerva healthcare AI co-pilot.
 
@@ -50,6 +51,7 @@ def create_ehr() -> dict:
     r = httpx.post(
         f"{EHRBASE_URL}/ehr",
         headers={"Prefer": "return=representation"},
+        auth=_EHRBASE_AUTH,
         timeout=10,
     )
     r.raise_for_status()
@@ -62,7 +64,6 @@ def post_composition(
     story: str,
     synopsis: str,
     start_time: str,
-    end_time: str,
     composer_name: str,
 ) -> dict:
     """
@@ -73,7 +74,6 @@ def post_composition(
         story: Cleaned conversation transcript (clinically relevant turns only).
         synopsis: Structured SOAP note, optionally with image URLs appended.
         start_time: ISO 8601 session start time.
-        end_time: ISO 8601 session end time.
         composer_name: Clinician's email or display name.
     """
     payload = {
@@ -84,14 +84,13 @@ def post_composition(
         "ctx/id_namespace": "minerva",
         "ctx/id_scheme": "minerva",
         "ctx/health_care_facility|name": "Minerva Field Encounter",
-        "minerva_encounter/story_history:0/story:0": story,
+        "minerva_encounter/story_history:0/story": story,
         "minerva_encounter/story_history:0/time": start_time,
         "minerva_encounter/story_history:0/language|code": "en",
         "minerva_encounter/story_history:0/language|terminology": "ISO_639-1",
         "minerva_encounter/story_history:0/encoding|code": "UTF-8",
         "minerva_encounter/story_history:0/encoding|terminology": "IANA_character-sets",
         "minerva_encounter/clinical_synopsis:0/synopsis": synopsis,
-        "minerva_encounter/clinical_synopsis:0/time": end_time,
         "minerva_encounter/clinical_synopsis:0/language|code": "en",
         "minerva_encounter/clinical_synopsis:0/language|terminology": "ISO_639-1",
         "minerva_encounter/clinical_synopsis:0/encoding|code": "UTF-8",
@@ -99,16 +98,24 @@ def post_composition(
     }
     r = httpx.post(
         f"{EHRBASE_URL}/ehr/{ehr_id}/composition",
+        params={"templateId": EHRBASE_TEMPLATE_ID, "format": "FLAT"},
         headers={
             "Content-Type": "application/openehr.wt.flat.schema+json",
             "Accept": "application/json",
-            "openEHR-TEMPLATE_ID": EHRBASE_TEMPLATE_ID,
+            "Prefer": "return=representation",
         },
         json=payload,
+        auth=_EHRBASE_AUTH,
         timeout=10,
     )
     r.raise_for_status()
-    return r.json()
+    data = r.json()
+    uid = (
+        (data.get("uid") or {}).get("value")
+        or data.get("composition_uid")
+        or data.get("minerva_encounter/_uid")
+    )
+    return {"uid": uid, **data}
 
 
 @tool

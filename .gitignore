@@ -6,3 +6,4 @@ backend/.venv/
 frontend/node_modules/
 backend/src/__pycache__/
 **/__pycache__
+.claude/settings.local.json

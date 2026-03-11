@@ -15,6 +15,10 @@ info() { echo -e "${GREEN}[start]${NC} $1"; }
 info "Starting MongoDB..."
 docker compose -f backend/docker-compose.yml up -d
 
+# ── EHRbase ───────────────────────────────────────────────────
+info "Starting EHRbase (OpenEHR) on http://localhost:8083 ..."
+docker compose -f backend/docker-compose.openehr.yml up -d
+
 # ── Frontend ──────────────────────────────────────────────────
 info "Starting frontend on http://localhost:3000"
 cd frontend

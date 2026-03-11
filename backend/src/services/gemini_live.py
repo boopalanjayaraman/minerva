@@ -15,7 +15,7 @@ from src.services import twilio_service
 
 logger = logging.getLogger(__name__)
 
-_client = genai.Client(api_key=settings.GEMINI_API_KEY)
+_client = genai.Client(vertexai=True, project=settings.GCP_PROJECT, location=settings.GCP_LOCATION)
 
 MINERVA_SYSTEM_PROMPT = """You are Minerva, a medical AI co-pilot assisting a healthcare frontline worker during \
 patient examination in the field or emergency room.

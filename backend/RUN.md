@@ -15,10 +15,29 @@ cp .env.example .env   # fill in your keys
 docker compose up -d
 ```
 
-## 3. Start EHRbase (optional)
+## 3. Upload OPT Template to EHRbase Sandbox (one-time)
+
+EHRbase runs on the public sandbox at https://sandkiste.ehrbase.org — no local Docker needed.
+
+Upload the template (the backend also does this automatically at startup):
 
 ```bash
-docker compose -f docker-compose.openehr.yml up -d
+bash scripts/upload_template.sh
+```
+
+If the sandbox requires credentials, set these before running:
+
+```bash
+export EHRBASE_USERNAME=your-username
+export EHRBASE_PASSWORD=your-password
+bash scripts/upload_template.sh
+```
+
+Verify the template is present:
+
+```bash
+curl https://sandkiste.ehrbase.org/ehrbase/rest/openehr/v1/definition/template/adl1.4
+# Returns JSON list including "minerva_encounter"
 ```
 
 ## 4. Generate Hardware API Key (once per device)
@@ -44,6 +63,5 @@ curl http://localhost:8000/health
 ## 7. Stop
 
 ```bash
-docker compose down                          # MongoDB
-docker compose -f docker-compose.openehr.yml down   # EHRbase
+docker compose down   # MongoDB only
 ```

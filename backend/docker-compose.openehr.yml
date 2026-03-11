@@ -1,41 +1,54 @@
 services:
-  ehrbase-db:
-    image: postgres:15-alpine
-    container_name: minerva_ehrbase_db
+  ehrdb:
+    image: postgres:14
+    container_name: minerva_ehrdb
     restart: unless-stopped
     environment:
       POSTGRES_USER: ehrbase
       POSTGRES_PASSWORD: ehrbase
       POSTGRES_DB: ehrbase
     volumes:
-      - ehrbase_pg_data:/var/lib/postgresql/data
+      - ehrdb_data:/var/lib/postgresql/data
+      - ./scripts/ehrbase_db_init.sql:/docker-entrypoint-initdb.d/ehrbase_db_init.sql:ro
+    networks:
+      - ehr_net
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ehrbase"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   ehrbase:
     image: ehrbase/ehrbase:2.5.0
     container_name: minerva_ehrbase
     restart: unless-stopped
     depends_on:
-      ehrbase-db:
+      ehrdb:
         condition: service_healthy
     ports:
       - "8083:8080"
     environment:
-      DB_URL: jdbc:postgresql://ehrbase-db:5432/ehrbase
+      DB_URL: jdbc:postgresql://ehrdb:5432/ehrbase
       DB_USER: ehrbase
       DB_PASS: ehrbase
+      DB_USER_ADMIN: ehrbase
+      DB_PASS_ADMIN: ehrbase
+      SYSTEM_ALLOW_TEMPLATE_OVERWRITE: "true"
+      ADMIN_API_ACTIVE: "true"
+      SERVER_NODENAME: "minerva.local"
       SECURITY_AUTHTYPE: NONE
-      SERVER_NODENAME: minerva.ehrbase.local
+    networks:
+      - ehr_net
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/ehrbase/rest/openehr/v1/definition/template/adl1.4"]
-      interval: 15s
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/ehrbase/rest/openehr/v1/definition/template/adl1.4 > /dev/null 2>&1 || exit 1"]
+      interval: 10s
       timeout: 10s
-      retries: 10
-      start_period: 60s
+      retries: 18
+      start_period: 90s
 
 volumes:
-  ehrbase_pg_data:
+  ehrdb_data:
+
+networks:
+  ehr_net:
+    driver: bridge

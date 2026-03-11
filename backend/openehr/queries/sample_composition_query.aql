@@ -1,0 +1,30 @@
+-- Sample AQL: fetch story + synopsis for a specific EHR and composition
+SELECT
+  e/ehr_id/value,
+  c/uid/value,
+  c/context/start_time/value,
+  obs/data/events[at0002]/data/items[at0004]/value/value AS story,
+  eval/data/items[at0002]/value/value AS synopsis
+FROM EHR e[ehr_id/value='bb343748-844c-4b32-bbef-5268af14484c']
+  CONTAINS COMPOSITION c[uid/value='c1419598-4732-4337-b328-b384aff7f0de::local.ehrbase.org::1']
+  CONTAINS (
+    OBSERVATION obs[openEHR-EHR-OBSERVATION.story.v1]
+    AND EVALUATION eval[openEHR-EHR-EVALUATION.clinical_synopsis.v1]
+  )
+
+
+-- Variant: fetch latest 10 compositions across all EHRs
+SELECT
+  e/ehr_id/value,
+  c/uid/value,
+  c/context/start_time/value,
+  obs/data/events[at0002]/data/items[at0004]/value/value AS story,
+  eval/data/items[at0002]/value/value AS synopsis
+FROM EHR e
+  CONTAINS COMPOSITION c
+  CONTAINS (
+    OBSERVATION obs[openEHR-EHR-OBSERVATION.story.v1]
+    AND EVALUATION eval[openEHR-EHR-EVALUATION.clinical_synopsis.v1]
+  )
+ORDER BY c/context/start_time/value DESC
+LIMIT 10
