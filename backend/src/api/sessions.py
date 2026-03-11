@@ -1,0 +1,235 @@
+import uuid
+from datetime import datetime, timezone
+from typing import Optional
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
+
+from src.db import mongo
+from src.dependencies import get_auth, get_current_user
+from src.services import audit_service, openehr_sync, session_manager, summarizer
+
+router = APIRouter(tags=["sessions"])
+
+
+@router.post("/start")
+async def start_session(request: Request, user: dict = Depends(get_auth)):
+    session_id = str(uuid.uuid4())
+    now = datetime.now(tz=timezone.utc)
+    source = "hardware" if user.get("sub") == "hardware" else "web"
+
+    doc = {
+        "session_id": session_id,
+        "user_id": user["sub"],
+        "user_email": user.get("email", ""),
+        "status": "active",
+        "title": None,
+        "created_at": now,
+        "ended_at": None,
+        "conversation": [],
+        "attachments": [],
+        "summary": None,
+        "ehr_id": None,
+        "ehr_composition_id": None,
+        "ehr_sync_status": "pending",
+        "ehr_synced_at": None,
+        "ehr_agent_reasoning": None,
+        "source": source,
+    }
+    await mongo.sessions().insert_one(doc)
+
+    await audit_service.write(
+        user_id=user["sub"],
+        user_email=user.get("email", ""),
+        event_type="START_SESSION",
+        details={"session_id": session_id},
+        request=request,
+    )
+
+    return {"session_id": session_id, "created_at": now.isoformat()}
+
+
+@router.post("/{session_id}/end")
+async def end_session(
+    session_id: str,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    user: dict = Depends(get_auth),
+):
+    session = await mongo.sessions().find_one({"session_id": session_id})
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if user.get("sub") != "hardware" and session["user_id"] != user["sub"]:
+        raise HTTPException(status_code=403, detail="Forbidden")
+    if session["status"] != "active":
+        raise HTTPException(status_code=400, detail="Session is not active")
+
+    # Close the Gemini Live stream if open
+    await session_manager.close_session(session_id)
+
+    # Reload full session for summarisation
+    session = await mongo.sessions().find_one({"session_id": session_id})
+
+    # Generate SOAP summary via Gemini standard API
+    summary_data = await summarizer.summarise(session)
+
+    now = datetime.now(tz=timezone.utc)
+    await mongo.sessions().update_one(
+        {"session_id": session_id},
+        {
+            "$set": {
+                "status": "completed",
+                "ended_at": now,
+                "title": summary_data.get("title"),
+                "summary": {
+                    "soap_note": summary_data.get("soap_note", ""),
+                    "recommended_actions": summary_data.get("recommended_actions", []),
+                    "gemini_reasoning": summary_data.get("gemini_reasoning", ""),
+                    "generated_at": now,
+                },
+            }
+        },
+    )
+
+    await audit_service.write(
+        user_id=user["sub"],
+        user_email=user.get("email", ""),
+        event_type="END_SESSION",
+        details={"session_id": session_id},
+        request=request,
+    )
+
+    # Fire OpenEHR sync as background task
+    background_tasks.add_task(openehr_sync.run_agent_sync, session_id)
+
+    # Return updated session
+    updated = await mongo.sessions().find_one(
+        {"session_id": session_id}, {"_id": 0}
+    )
+    _serialize(updated)
+    return updated
+
+
+@router.get("")
+async def list_sessions(
+    request: Request,
+    status: Optional[str] = Query(None),
+    limit: int = Query(50, le=200),
+    skip: int = Query(0, ge=0),
+    user: dict = Depends(get_current_user),
+):
+    query: dict = {"user_id": user["sub"], "status": {"$ne": "deleted"}}
+    if status:
+        query["status"] = status
+
+    projection = {
+        "_id": 0,
+        "session_id": 1,
+        "title": 1,
+        "status": 1,
+        "created_at": 1,
+        "ended_at": 1,
+        "ehr_sync_status": 1,
+        "source": 1,
+    }
+    cursor = (
+        mongo.sessions()
+        .find(query, projection)
+        .sort("created_at", -1)
+        .skip(skip)
+        .limit(limit)
+    )
+    items = await cursor.to_list(length=limit)
+    for item in items:
+        _serialize(item)
+
+    await audit_service.write(
+        user_id=user["sub"],
+        user_email=user.get("email", ""),
+        event_type="VIEW_DASHBOARD",
+        request=request,
+    )
+
+    return items
+
+
+@router.get("/{session_id}")
+async def get_session(
+    session_id: str,
+    request: Request,
+    user: dict = Depends(get_current_user),
+):
+    session = await mongo.sessions().find_one(
+        {"session_id": session_id}, {"_id": 0}
+    )
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if session["user_id"] != user["sub"]:
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    _serialize(session)
+
+    await audit_service.write(
+        user_id=user["sub"],
+        user_email=user.get("email", ""),
+        event_type="VIEW_SESSION",
+        details={"session_id": session_id},
+        request=request,
+    )
+
+    return session
+
+
+@router.delete("/{session_id}")
+async def delete_session(
+    session_id: str,
+    user: dict = Depends(get_current_user),
+):
+    session = await mongo.sessions().find_one({"session_id": session_id})
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if session["user_id"] != user["sub"]:
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    await mongo.sessions().update_one(
+        {"session_id": session_id},
+        {"$set": {"status": "deleted"}},
+    )
+    return {"status": "deleted"}
+
+
+@router.post("/{session_id}/sync")
+async def retry_ehr_sync(
+    session_id: str,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    user: dict = Depends(get_current_user),
+):
+    session = await mongo.sessions().find_one({"session_id": session_id})
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if session["user_id"] != user["sub"]:
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    await audit_service.write(
+        user_id=user["sub"],
+        user_email=user.get("email", ""),
+        event_type="EHR_SYNC_RETRY",
+        details={"session_id": session_id},
+        request=request,
+    )
+
+    background_tasks.add_task(openehr_sync.run_agent_sync, session_id)
+    return {"status": "sync_triggered"}
+
+
+def _serialize(doc: dict) -> None:
+    """Convert datetime objects to ISO strings for JSON serialisation."""
+    for key, val in doc.items():
+        if isinstance(val, datetime):
+            doc[key] = val.isoformat()
+        elif isinstance(val, dict):
+            _serialize(val)
+        elif isinstance(val, list):
+            for item in val:
+                if isinstance(item, dict):
+                    _serialize(item)

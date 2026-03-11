@@ -1,0 +1,41 @@
+services:
+  ehrbase-db:
+    image: postgres:15-alpine
+    container_name: minerva_ehrbase_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ehrbase
+      POSTGRES_PASSWORD: ehrbase
+      POSTGRES_DB: ehrbase
+    volumes:
+      - ehrbase_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ehrbase"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  ehrbase:
+    image: ehrbase/ehrbase:2.5.0
+    container_name: minerva_ehrbase
+    restart: unless-stopped
+    depends_on:
+      ehrbase-db:
+        condition: service_healthy
+    ports:
+      - "8083:8080"
+    environment:
+      DB_URL: jdbc:postgresql://ehrbase-db:5432/ehrbase
+      DB_USER: ehrbase
+      DB_PASS: ehrbase
+      SECURITY_AUTHTYPE: NONE
+      SERVER_NODENAME: minerva.ehrbase.local
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/ehrbase/rest/openehr/v1/definition/template/adl1.4"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+volumes:
+  ehrbase_pg_data:
