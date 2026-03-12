@@ -36,7 +36,7 @@ export default function SessionDetailContent() {
           <h2 className="text-2xl font-semibold text-foreground">Conversation Transcript</h2>
           <TranscriptPanel conversation={session.conversation} />
         </div>
-        {session.attachments.length > 0 && (
+        {(session.attachments?.length ?? 0) > 0 && (
           <div className="space-y-4">
             <h2 className="text-2xl font-semibold text-foreground">Captured Photos</h2>
             <PhotoGallery attachments={session.attachments} />

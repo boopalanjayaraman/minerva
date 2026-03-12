@@ -5,6 +5,7 @@ Gemini Live API integration.
 - handle_tool_call: dispatches Gemini function calls to Twilio service.
 """
 import asyncio
+import json
 import logging
 
 from google import genai
@@ -21,7 +22,7 @@ MINERVA_SYSTEM_PROMPT = """You are Minerva, a medical AI co-pilot assisting a he
 patient examination in the field or emergency room.
 
 Listen carefully to all spoken observations, symptoms, and clinical notes.
-Transcribe everything accurately.
+Stay silent while the clinician speaks — do NOT repeat or echo back what they say.
 
 Respond ONLY when directly addressed with phrases such as:
   "Gemini, any comments?"
@@ -146,7 +147,7 @@ def open_live_session():
     Must be used as:  async with open_live_session() as session:
     """
     config = types.LiveConnectConfig(
-        response_modalities=["AUDIO", "TEXT"],
+        response_modalities=["AUDIO"],
         system_instruction=MINERVA_SYSTEM_PROMPT,
         tools=[gemini_live_tools],
         speech_config=types.SpeechConfig(
@@ -154,6 +155,8 @@ def open_live_session():
                 prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Aoede")
             )
         ),
+        output_audio_transcription=types.AudioTranscriptionConfig(),
+        input_audio_transcription=types.AudioTranscriptionConfig(),
     )
     return _client.aio.live.connect(
         model=settings.GEMINI_LIVE_MODEL,
@@ -164,43 +167,85 @@ def open_live_session():
 async def run_bridge(websocket, gemini_session, session_id: str) -> None:
     """
     Bridge audio between browser WebSocket and Gemini Live.
-    Runs two concurrent tasks:
-    - receive_from_client: read binary audio frames → forward to Gemini
-    - receive_from_gemini: read Gemini responses → forward audio/text to client
+    receive() is a continuous stream across all turns — no outer loop needed.
     """
     async def receive_from_client():
-        async for message in websocket.iter_bytes():
+        try:
+            chunks = 0
+            async for message in websocket.iter_bytes():
+                chunks += 1
+                if chunks % 50 == 0:
+                    logger.debug("Forwarded %d audio chunks to Gemini for session %s", chunks, session_id)
+                await gemini_session.send(input={"data": message, "mime_type": "audio/pcm"})
+        except Exception as e:
+            logger.info("Client stream ended for session %s: %s", session_id, type(e).__name__)
+
+    async def _send_text_to_client(role: str, text: str) -> None:
+        try:
+            await websocket.send_text(json.dumps({"role": role, "text": text}))
+        except Exception:
+            pass
+
+    async def _process_response(response) -> bool:
+        """Process one Gemini response. Returns False if WebSocket is dead."""
+        logger.info("Gemini response — data=%s bytes, text=%r, tool_call=%s, server_content=%s",
+                    len(response.data) if response.data else 0,
+                    response.text, bool(response.tool_call),
+                    bool(getattr(response, "server_content", None)))
+
+        if response.data:
+            try:
+                await websocket.send_bytes(response.data)
+            except Exception:
+                logger.info("WebSocket send failed for session %s — client disconnected", session_id)
+                return False
+
+        if response.text:
+            logger.info("Gemini text for session %s: %s", session_id, response.text[:80])
+            await _append_turn(session_id, "assistant", response.text, "gemini_response")
+            await _send_text_to_client("assistant", response.text)
+
+        server_content = getattr(response, "server_content", None)
+        if server_content:
+            output_transcription = getattr(server_content, "output_transcription", None)
+            if output_transcription:
+                text = getattr(output_transcription, "text", None)
+                if text:
+                    logger.info("Gemini output transcription for session %s: %s", session_id, text[:80])
+                    await _append_turn(session_id, "assistant", text, "gemini_response")
+                    await _send_text_to_client("assistant", text)
+
+            input_transcription = getattr(server_content, "input_transcription", None)
+            if input_transcription:
+                text = getattr(input_transcription, "text", None)
+                if text:
+                    await _append_turn(session_id, "user", text, "transcript")
+                    await _send_text_to_client("user", text)
+
+        if response.tool_call:
+            logger.info("Tool call received for session %s: %s", session_id,
+                        [fc.name for fc in response.tool_call.function_calls])
+            result = await handle_tool_call(response.tool_call, session_id)
             await gemini_session.send(
-                types.LiveClientRealtimeInput(
-                    media_chunks=[types.Blob(data=message, mime_type="audio/pcm")]
-                )
+                input=types.LiveClientToolResponse(function_responses=[result])
             )
+        return True
 
     async def receive_from_gemini():
-        async for response in gemini_session.receive():
-            # Audio bytes → forward to WebSocket client
-            if response.data:
-                await websocket.send_bytes(response.data)
+        try:
+            # receive() exits after each turn_complete on Vertex AI, so we loop.
+            # 1-second pause between turns lets the server-side VAD settle and
+            # prevents Gemini from immediately re-triggering on ambient audio.
+            while True:
+                async for response in gemini_session.receive():
+                    if not await _process_response(response):
+                        return  # WebSocket dead
+                logger.info("Gemini turn complete for session %s", session_id)
+                await asyncio.sleep(1.0)
+        except Exception as e:
+            logger.info("Gemini stream ended for session %s: %s %s", session_id, type(e).__name__, e)
 
-            # Text → persist to conversation
-            if response.text:
-                await _append_turn(session_id, "assistant", response.text, "gemini_response")
-
-            # Transcription (user speech)
-            server_content = getattr(response, "server_content", None)
-            if server_content:
-                for part in getattr(server_content, "input_transcription", []) or []:
-                    if getattr(part, "text", None):
-                        await _append_turn(session_id, "user", part.text, "transcript")
-
-            # Tool call → handle and respond
-            if response.tool_call:
-                result = await handle_tool_call(response.tool_call, session_id)
-                await gemini_session.send(
-                    types.LiveClientToolResponse(function_responses=[result])
-                )
-
-    await asyncio.gather(receive_from_client(), receive_from_gemini())
+    await asyncio.gather(receive_from_client(), receive_from_gemini(), return_exceptions=True)
 
 
 async def handle_tool_call(tool_call, session_id: str) -> types.FunctionResponse:
@@ -238,7 +283,14 @@ async def _run_notification_agent(
     message: str,
     priority: str,
 ) -> dict:
-    """Invoke the ADK notification agent to dispatch via the appropriate channel."""
+    """Invoke the ADK notification agent to dispatch via the appropriate channel.
+
+    Uses a Runner (correct ADK pattern) rather than calling agent.run_async() directly.
+    A fresh InMemorySession is created per call so there is no cross-call state bleed.
+    """
+    from google.adk.runners import Runner
+    from google.adk.sessions import InMemorySessionService
+    from google.genai import types as genai_types
     from src.agents.notification_agent import notification_agent
 
     prompt = (
@@ -249,17 +301,32 @@ async def _run_notification_agent(
         f"priority: {priority}\n"
     )
     try:
-        response = await notification_agent.run_async(prompt)
-        # Extract the tool result from the agent's response events
-        for event in getattr(response, "events", []):
-            content_obj = getattr(event, "content", None)
-            if not content_obj:
-                continue
-            for part in getattr(content_obj, "parts", []):
-                fr = getattr(part, "function_response", None)
-                if fr:
-                    return getattr(fr, "response", {}) or {}
-        return {"success": True, "detail": getattr(response, "text", str(response))}
+        session_service = InMemorySessionService()
+        runner = Runner(
+            agent=notification_agent,
+            app_name="minerva_notifications",
+            session_service=session_service,
+        )
+        session = await session_service.create_session(
+            app_name="minerva_notifications",
+            user_id="system",
+        )
+        content = genai_types.Content(
+            role="user",
+            parts=[genai_types.Part(text=prompt)],
+        )
+        async for event in runner.run_async(
+            user_id="system",
+            session_id=session.id,
+            new_message=content,
+        ):
+            if event.is_final_response():
+                text = ""
+                if event.content and event.content.parts:
+                    text = event.content.parts[0].text or ""
+                return {"success": True, "detail": text}
+
+        return {"success": True, "detail": "Notification dispatched"}
     except Exception as e:
         logger.error("Notification agent failed: %s", e)
         return {"success": False, "error": str(e)}

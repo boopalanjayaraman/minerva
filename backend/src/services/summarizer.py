@@ -65,7 +65,7 @@ Respond in this exact JSON structure:
     try:
         response = await _client.aio.models.generate_content(
             model=settings.GEMINI_FLASH_MODEL,
-            contents=[types.Content(parts=parts)],
+            contents=[types.Content(role="user", parts=parts)],
             config=types.GenerateContentConfig(response_mime_type="application/json"),
         )
         return json.loads(response.text)

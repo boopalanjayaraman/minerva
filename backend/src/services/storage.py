@@ -29,5 +29,6 @@ def _upload_sync(session_id: str, attachment_id: str, file_bytes: bytes) -> str:
     blob_path = f"sessions/{session_id}/{attachment_id}.jpg"
     blob = bucket.blob(blob_path)
     blob.upload_from_string(file_bytes, content_type="image/jpeg")
-    # Return the GCS URI usable with Gemini file_data references
+    # Return the GCS public URL (also usable with Gemini file_data references)
+    # Bucket must have allUsers:objectViewer IAM binding for this URL to be publicly accessible.
     return f"https://storage.googleapis.com/{settings.GCS_BUCKET_NAME}/{blob_path}"

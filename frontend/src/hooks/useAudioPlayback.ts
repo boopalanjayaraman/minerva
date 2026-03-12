@@ -1,37 +1,41 @@
 import { useRef, useCallback } from 'react'
 
+// Gemini Live outputs raw PCM: 16-bit signed, little-endian, mono, 24 kHz
+const GEMINI_SAMPLE_RATE = 24000
+
 export function useAudioPlayback() {
   const ctxRef = useRef<AudioContext | null>(null)
-  const queueRef = useRef<ArrayBuffer[]>([])
-  const playingRef = useRef(false)
+  const nextStartRef = useRef(0)   // schedule audio back-to-back without gaps
 
   const getCtx = () => {
-    if (!ctxRef.current) ctxRef.current = new AudioContext({ sampleRate: 16000 })
+    if (!ctxRef.current || ctxRef.current.state === 'closed') {
+      ctxRef.current = new AudioContext({ sampleRate: GEMINI_SAMPLE_RATE })
+    }
     return ctxRef.current
   }
 
-  const playNext = useCallback(async () => {
-    if (playingRef.current || queueRef.current.length === 0) return
-    playingRef.current = true
-    const buf = queueRef.current.shift()!
-    const ctx = getCtx()
-    try {
-      const audio = await ctx.decodeAudioData(buf)
-      const source = ctx.createBufferSource()
-      source.buffer = audio
-      source.connect(ctx.destination)
-      source.onended = () => { playingRef.current = false; playNext() }
-      source.start()
-    } catch {
-      playingRef.current = false
-      playNext()
-    }
-  }, [])
-
   const enqueue = useCallback((data: ArrayBuffer) => {
-    queueRef.current.push(data.slice(0))
-    playNext()
-  }, [playNext])
+    const ctx = getCtx()
+
+    // Convert raw Int16 PCM → Float32 [-1, 1]
+    const pcm = new Int16Array(data)
+    const float32 = new Float32Array(pcm.length)
+    for (let i = 0; i < pcm.length; i++) {
+      float32[i] = pcm[i] / 32768.0
+    }
+
+    const audioBuffer = ctx.createBuffer(1, float32.length, GEMINI_SAMPLE_RATE)
+    audioBuffer.copyToChannel(float32, 0)
+
+    const source = ctx.createBufferSource()
+    source.buffer = audioBuffer
+    source.connect(ctx.destination)
+
+    // Schedule seamlessly after the previous chunk
+    const startAt = Math.max(ctx.currentTime, nextStartRef.current)
+    source.start(startAt)
+    nextStartRef.current = startAt + audioBuffer.duration
+  }, [])
 
   return { enqueue }
 }

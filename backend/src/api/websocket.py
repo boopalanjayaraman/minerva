@@ -59,7 +59,10 @@ async def websocket_endpoint(
         logger.info("WebSocket disconnected for session %s", session_id)
     except Exception as e:
         logger.error("WebSocket error for session %s: %s", session_id, e)
-        await websocket.close(code=1011, reason="Internal error")
+        try:
+            await websocket.close(code=1011, reason="Internal error")
+        except Exception:
+            pass  # Already closed
 
 
 async def _authenticate_ws(websocket: WebSocket, token: str | None, api_key: str | None) -> dict | None:
