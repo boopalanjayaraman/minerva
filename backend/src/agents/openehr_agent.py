@@ -113,7 +113,7 @@ def post_composition(
         or data.get("composition_uid")
         or data.get("minerva_encounter/_uid")
     )
-    return {"uid": uid, **data}
+    return {"uid": uid, "request_payload": payload, **data}
 
 
 def mark_sync_failed(reason: str) -> dict:

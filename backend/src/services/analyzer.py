@@ -1,12 +1,13 @@
 """
-End-of-session SOAP note summarisation via Google ADK agent.
+End-of-session clinical analysis via Google ADK agent.
 
 Uses a multimodal ADK agent (Gemini Flash) that analyses:
   - Conversation transcript (text)
   - Captured clinical photos (GCS image URIs)
   - Session recording video (GCS video URI, if available)
 
-Returns a dict with: title, soap_note (structured object), recommended_actions, gemini_reasoning.
+Returns a dict with: title, soap_note (structured object), recommended_actions,
+multimodal_insights, gemini_reasoning.
 """
 import json
 import logging
@@ -16,7 +17,7 @@ from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types as genai_types
 
-from src.agents.summarizer_agent import summarizer_agent
+from src.agents.analyzer_agent import analyzer_agent
 
 logger = logging.getLogger(__name__)
 
@@ -32,15 +33,15 @@ def _build_transcript(conversation: list[dict]) -> str:
     return "\n".join(lines) if lines else "(no transcript)"
 
 
-async def summarise(session: dict, recording_url: Optional[str] = None) -> dict:
+async def analyse(session: dict, recording_url: Optional[str] = None) -> dict:
     """
-    Generate SOAP note summary using ADK agent with multimodal input.
+    Analyse the clinical session using ADK agent with multimodal input.
 
     Args:
         session:       MongoDB session document.
         recording_url: GCS public URL of the rendered MP4, if available.
 
-    Returns dict with keys: title, soap_note, recommended_actions, gemini_reasoning.
+    Returns dict with keys: title, soap_note, recommended_actions, multimodal_insights, gemini_reasoning.
     """
     transcript = _build_transcript(session.get("conversation", []))
     attachments = session.get("attachments", [])
@@ -80,19 +81,19 @@ Generate the structured clinical summary as specified in your instructions."""
         ))
 
     logger.info(
-        "Running summariser agent for session %s — %d image(s), video=%s",
+        "Running analyser agent for session %s — %d image(s), video=%s",
         session.get("session_id"), len(attachments), bool(recording_url),
     )
 
     try:
         session_service = InMemorySessionService()
         runner = Runner(
-            agent=summarizer_agent,
-            app_name="minerva_summariser",
+            agent=analyzer_agent,
+            app_name="minerva_analyser",
             session_service=session_service,
         )
         adk_session = await session_service.create_session(
-            app_name="minerva_summariser",
+            app_name="minerva_analyser",
             user_id="system",
         )
         content = genai_types.Content(role="user", parts=parts)
@@ -107,15 +108,15 @@ Generate the structured clinical summary as specified in your instructions."""
                 result_text = event.content.parts[0].text or ""
                 break
 
-        return _parse_summary(result_text, transcript)
+        return _parse_result(result_text, transcript)
 
     except Exception as e:
-        logger.error("Summarisation agent failed for session %s: %s", session.get("session_id"), e)
+        logger.error("Analysis agent failed for session %s: %s", session.get("session_id"), e)
         return _fallback(transcript, e)
 
 
-def _parse_summary(text: str, transcript: str) -> dict:
-    """Parse the agent's JSON response, tolerating markdown code fences."""
+def _parse_result(text: str, transcript: str) -> dict:
+    """Parse the agent's JSON analysis response, tolerating markdown code fences."""
     text = text.strip()
     # Strip ```json ... ``` or ``` ... ``` wrappers if the model adds them
     if text.startswith("```"):
@@ -135,7 +136,7 @@ def _parse_summary(text: str, transcript: str) -> dict:
             }
         return data
     except json.JSONDecodeError as e:
-        logger.error("Failed to parse summary JSON: %s — raw: %.200s", e, text)
+        logger.error("Failed to parse analysis JSON: %s — raw: %.200s", e, text)
         return _fallback(transcript, e)
 
 
@@ -149,5 +150,5 @@ def _fallback(transcript: str, error: Exception) -> dict:
             "plan": "",
         },
         "recommended_actions": [],
-        "gemini_reasoning": f"Summarisation error: {error}",
+        "gemini_reasoning": f"Analysis error: {error}",
     }

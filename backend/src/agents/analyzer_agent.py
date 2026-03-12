@@ -9,7 +9,7 @@ from google.adk.agents import Agent
 
 from src.config import settings
 
-SUMMARISER_SYSTEM_PROMPT = """You are a clinical documentation specialist for Minerva, \
+ANALYSER_SYSTEM_PROMPT = """You are a clinical documentation specialist for Minerva, \
 an AI-assisted healthcare co-pilot used by frontline clinical staff.
 
 You will receive:
@@ -44,17 +44,17 @@ OUTPUT FORMAT — respond ONLY with the following JSON. No markdown, no preamble
     "<specific action 1>",
     "<specific action 2>"
   ],
-  "gemini_reasoning": "<your multimodal clinical reasoning: what you heard, what you saw, \
-key patterns, flags, and why you reached this assessment>"
+  "multimodal_insights": "<observations derived specifically from photos and video: describe visible wound characteristics, vital sign monitor readings, ECG findings, rash patterns, any clinical signs visible on screen — concrete observations only, not inferences from the transcript>",
+  "gemini_reasoning": "<overall clinical reasoning integrating transcript + visual findings: what you heard, what you saw, key patterns, red flags, and why you reached this assessment>"
 }"""
 
-summarizer_agent = Agent(
+analyzer_agent = Agent(
     model=settings.GEMINI_FLASH_MODEL,
-    name="summarizer_agent",
+    name="analyzer_agent",
     description=(
-        "Generates a structured SOAP note from a clinical session's transcript, "
-        "captured photos, and recording video."
+        "Analyses a clinical session's transcript, captured photos, and recording video "
+        "to produce a structured SOAP note and clinical insights."
     ),
-    instruction=SUMMARISER_SYSTEM_PROMPT,
+    instruction=ANALYSER_SYSTEM_PROMPT,
     tools=[],
 )

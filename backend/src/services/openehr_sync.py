@@ -35,7 +35,7 @@ async def run_agent_sync(session_id: str) -> None:
 
     try:
         result = await _run_agent(prompt)
-        ehr_id, composition_uid, reasoning = _extract_result(result)
+        ehr_id, composition_uid, reasoning, request_payload = _extract_result(result)
 
         await mongo.sessions().update_one(
             {"session_id": session_id},
@@ -46,6 +46,8 @@ async def run_agent_sync(session_id: str) -> None:
                     "ehr_sync_status": "success",
                     "ehr_synced_at": datetime.now(tz=timezone.utc),
                     "ehr_agent_reasoning": reasoning,
+                    "ehr_request_payload": request_payload,
+                    "ehr_error": None,
                 }
             },
         )
@@ -66,7 +68,7 @@ async def run_agent_sync(session_id: str) -> None:
         await asyncio.sleep(5)
         try:
             result = await _run_agent(prompt)
-            ehr_id, composition_uid, reasoning = _extract_result(result)
+            ehr_id, composition_uid, reasoning, request_payload = _extract_result(result)
 
             await mongo.sessions().update_one(
                 {"session_id": session_id},
@@ -77,6 +79,8 @@ async def run_agent_sync(session_id: str) -> None:
                         "ehr_sync_status": "success",
                         "ehr_synced_at": datetime.now(tz=timezone.utc),
                         "ehr_agent_reasoning": reasoning,
+                        "ehr_request_payload": request_payload,
+                        "ehr_error": None,
                     }
                 },
             )
@@ -96,7 +100,7 @@ async def run_agent_sync(session_id: str) -> None:
             logger.error("EHR sync failed permanently for %s: %s", session_id, e2)
             await mongo.sessions().update_one(
                 {"session_id": session_id},
-                {"$set": {"ehr_sync_status": "failed"}},
+                {"$set": {"ehr_sync_status": "failed", "ehr_error": str(e2)}},
             )
             await audit_service.write(
                 user_id=session["user_id"],
@@ -109,21 +113,54 @@ async def run_agent_sync(session_id: str) -> None:
             )
 
 
-async def _run_agent(prompt: str):
-    """Run the OpenEHR ADK agent with the given prompt."""
+async def _run_agent(prompt: str) -> list:
+    """Run the OpenEHR ADK agent via Runner (same pattern as summarizer).
+    Returns the full list of events for extraction.
+    """
+    from google.adk.runners import Runner
+    from google.adk.sessions import InMemorySessionService
+    from google.genai import types as genai_types
     from src.agents.openehr_agent import openehr_agent
-    # ADK run_async returns an AgentResponse
-    return await openehr_agent.run_async(prompt)
+
+    session_service = InMemorySessionService()
+    runner = Runner(
+        agent=openehr_agent,
+        app_name="minerva_openehr",
+        session_service=session_service,
+    )
+    adk_session = await session_service.create_session(
+        app_name="minerva_openehr",
+        user_id="system",
+    )
+    content = genai_types.Content(
+        role="user",
+        parts=[genai_types.Part(text=prompt)],
+    )
+    events = []
+    async for event in runner.run_async(
+        user_id="system",
+        session_id=adk_session.id,
+        new_message=content,
+    ):
+        events.append(event)
+    return events
 
 
-def _extract_result(result) -> tuple[str | None, str | None, str | None]:
-    """Extract ehr_id, composition_uid, and reasoning from agent result."""
-    reasoning = getattr(result, "text", str(result))
-    # ADK tool call results are embedded in the agent response events
-    # Extract from result events if available
+def _extract_result(events: list) -> tuple[str | None, str | None, str | None, dict | None]:
+    """Extract ehr_id, composition_uid, reasoning, and request_payload from runner events."""
+    reasoning = ""
     ehr_id = None
     composition_uid = None
-    for event in getattr(result, "events", []):
+    request_payload = None
+
+    for event in events:
+        # Capture final response text for reasoning
+        if hasattr(event, "is_final_response") and event.is_final_response():
+            content = getattr(event, "content", None)
+            if content and getattr(content, "parts", None):
+                reasoning = content.parts[0].text or ""
+
+        # Extract tool response data (ehr_id, composition_uid, request_payload)
         content = getattr(event, "content", None)
         if not content:
             continue
@@ -140,7 +177,10 @@ def _extract_result(result) -> tuple[str | None, str | None, str | None]:
                 composition_uid = raw.get("value") if isinstance(raw, dict) else raw
             elif "composition_uid" in resp:
                 composition_uid = resp["composition_uid"]
-    return ehr_id, composition_uid, reasoning
+            if "request_payload" in resp:
+                request_payload = resp["request_payload"]
+
+    return ehr_id, composition_uid, reasoning, request_payload
 
 
 def _build_agent_prompt(session: dict) -> str:

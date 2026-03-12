@@ -1,4 +1,5 @@
 import logging
+import random
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
@@ -7,7 +8,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 
 from src.db import mongo
 from src.dependencies import get_auth, get_current_user
-from src.services import audit_service, openehr_sync, session_manager, summarizer
+from src.services import audit_service, analyzer, openehr_sync, session_manager
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +23,7 @@ async def start_session(request: Request, user: dict = Depends(get_auth)):
 
     doc = {
         "session_id": session_id,
+        "patient_id": random.randint(100000, 999999),
         "user_id": user["sub"],
         "user_email": user.get("email", ""),
         "status": "active",
@@ -36,6 +38,8 @@ async def start_session(request: Request, user: dict = Depends(get_auth)):
         "ehr_sync_status": "pending",
         "ehr_synced_at": None,
         "ehr_agent_reasoning": None,
+        "ehr_request_payload": None,
+        "ehr_error": None,
         "source": source,
         "recording_url": None,
     }
@@ -236,7 +240,7 @@ async def _run_summarise_and_sync(session_id: str) -> None:
         logger.info("Session recording uploaded for %s: %s", session_id, recording_url)
 
     # Step 2: generate SOAP summary with multimodal input (transcript + photos + video)
-    summary_data = await summarizer.summarise(session, recording_url=recording_url)
+    summary_data = await analyzer.analyse(session, recording_url=recording_url)
     now = datetime.now(tz=timezone.utc)
     await mongo.sessions().update_one(
         {"session_id": session_id},
@@ -246,6 +250,7 @@ async def _run_summarise_and_sync(session_id: str) -> None:
                 "summary": {
                     "soap_note": summary_data.get("soap_note", {}),
                     "recommended_actions": summary_data.get("recommended_actions", []),
+                    "multimodal_insights": summary_data.get("multimodal_insights", ""),
                     "gemini_reasoning": summary_data.get("gemini_reasoning", ""),
                     "generated_at": now,
                 },

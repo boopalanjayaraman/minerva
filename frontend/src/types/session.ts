@@ -15,12 +15,14 @@ export interface Attachment {
 export interface SessionSummary {
   soap_note: string
   recommended_actions: string[]
+  multimodal_insights?: string
   gemini_reasoning: string
   generated_at: string
 }
 
 export interface Session {
   session_id: string
+  patient_id?: number | null
   user_id: string
   user_email: string
   status: 'active' | 'completed' | 'deleted'
@@ -32,6 +34,11 @@ export interface Session {
   summary: SessionSummary | null
   ehr_sync_status: 'pending' | 'success' | 'failed'
   ehr_id?: string | null
+  ehr_composition_id?: string | null
+  ehr_synced_at?: string | null
+  ehr_agent_reasoning?: string | null
+  ehr_request_payload?: Record<string, string> | null
+  ehr_error?: string | null
   recording_url?: string | null
 }
 

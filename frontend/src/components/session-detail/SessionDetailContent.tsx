@@ -9,6 +9,8 @@ import TranscriptPanel from './TranscriptPanel'
 import PhotoGallery from './PhotoGallery'
 import SOAPNoteSection from './SOAPNoteSection'
 import ReasoningSection from './ReasoningSection'
+import EHRSyncSection from './EHRSyncSection'
+import ActionsSection from './ActionsSection'
 import { sessionService } from '@/services/sessionService'
 import type { Session } from '@/types/session'
 
@@ -78,8 +80,11 @@ export default function SessionDetailContent() {
         </div>
         {session.summary?.gemini_reasoning && (
           <div className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">AI Reasoning</h2>
-            <ReasoningSection reasoning={session.summary.gemini_reasoning} />
+            <h2 className="text-2xl font-semibold text-foreground">Minerva Reasoning</h2>
+            <ReasoningSection
+              reasoning={session.summary.gemini_reasoning}
+              multimodalInsights={session.summary.multimodal_insights}
+            />
           </div>
         )}
         <div className={`grid gap-6 ${(session.attachments?.length ?? 0) > 0 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
@@ -114,6 +119,14 @@ export default function SessionDetailContent() {
             )}
           </div>
         )}
+        <div className="space-y-4">
+          <h2 className="text-2xl font-semibold text-foreground">Actions Done</h2>
+          <ActionsSection conversation={session.conversation} />
+        </div>
+        <div className="space-y-4">
+          <h2 className="text-2xl font-semibold text-foreground">EHR Sync</h2>
+          <EHRSyncSection session={session} />
+        </div>
       </div>
     </PageContainer>
   )
