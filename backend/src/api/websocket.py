@@ -47,6 +47,9 @@ async def websocket_endpoint(
     await websocket.accept()
     logger.info("WebSocket connected for session %s", session_id)
 
+    from src.services import video_recorder as vr
+    vr.start(session_id)
+
     try:
         async with gemini_live.open_live_session() as gemini_session:
             logger.info("Gemini Live session opened for %s", session_id)
@@ -63,6 +66,8 @@ async def websocket_endpoint(
             await websocket.close(code=1011, reason="Internal error")
         except Exception:
             pass  # Already closed
+    finally:
+        vr.stop(session_id)
 
 
 async def _authenticate_ws(websocket: WebSocket, token: str | None, api_key: str | None) -> dict | None:

@@ -32,6 +32,7 @@ export interface Session {
   summary: SessionSummary | null
   ehr_sync_status: 'pending' | 'success' | 'failed'
   ehr_id?: string | null
+  recording_url?: string | null
 }
 
 export interface SOAPParsed {
@@ -41,7 +42,18 @@ export interface SOAPParsed {
   plan: string
 }
 
-export function parseSOAPNote(raw: string): SOAPParsed {
+export function parseSOAPNote(raw: unknown): SOAPParsed {
+  // Gemini may return soap_note as an object with SOAP sub-keys instead of a plain string.
+  if (raw !== null && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>
+    return {
+      subjective: String(obj.subjective ?? obj.Subjective ?? ''),
+      objective: String(obj.objective ?? obj.Objective ?? ''),
+      assessment: String(obj.assessment ?? obj.Assessment ?? ''),
+      plan: String(obj.plan ?? obj.Plan ?? ''),
+    }
+  }
+  const str = typeof raw === 'string' ? raw : String(raw ?? '')
   const sections: SOAPParsed = { subjective: '', objective: '', assessment: '', plan: '' }
   const patterns = [
     { key: 'subjective' as const, regex: /Subjective[:\s]+([\s\S]*?)(?=Objective|$)/i },
@@ -50,9 +62,9 @@ export function parseSOAPNote(raw: string): SOAPParsed {
     { key: 'plan' as const, regex: /Plan[:\s]+([\s\S]*?)$/i },
   ]
   for (const { key, regex } of patterns) {
-    const match = raw.match(regex)
+    const match = str.match(regex)
     if (match) sections[key] = match[1].trim()
   }
-  if (!sections.subjective && !sections.objective) sections.subjective = raw
+  if (!sections.subjective && !sections.objective) sections.subjective = str
   return sections
 }

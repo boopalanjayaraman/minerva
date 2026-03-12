@@ -1,3 +1,4 @@
+import logging
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
@@ -7,6 +8,8 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from src.db import mongo
 from src.dependencies import get_auth, get_current_user
 from src.services import audit_service, openehr_sync, session_manager, summarizer
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["sessions"])
 
@@ -34,6 +37,7 @@ async def start_session(request: Request, user: dict = Depends(get_auth)):
         "ehr_synced_at": None,
         "ehr_agent_reasoning": None,
         "source": source,
+        "recording_url": None,
     }
     await mongo.sessions().insert_one(doc)
 
@@ -66,28 +70,10 @@ async def end_session(
     # Close the Gemini Live stream if open
     await session_manager.close_session(session_id)
 
-    # Reload full session for summarisation
-    session = await mongo.sessions().find_one({"session_id": session_id})
-
-    # Generate SOAP summary via Gemini standard API
-    summary_data = await summarizer.summarise(session)
-
     now = datetime.now(tz=timezone.utc)
     await mongo.sessions().update_one(
         {"session_id": session_id},
-        {
-            "$set": {
-                "status": "completed",
-                "ended_at": now,
-                "title": summary_data.get("title"),
-                "summary": {
-                    "soap_note": summary_data.get("soap_note", ""),
-                    "recommended_actions": summary_data.get("recommended_actions", []),
-                    "gemini_reasoning": summary_data.get("gemini_reasoning", ""),
-                    "generated_at": now,
-                },
-            }
-        },
+        {"$set": {"status": "completed", "ended_at": now}},
     )
 
     await audit_service.write(
@@ -98,13 +84,11 @@ async def end_session(
         request=request,
     )
 
-    # Fire OpenEHR sync as background task
-    background_tasks.add_task(openehr_sync.run_agent_sync, session_id)
+    # Run summarisation and OpenEHR sync as background tasks so the client
+    # gets an immediate response and can navigate to the detail page right away.
+    background_tasks.add_task(_run_summarise_and_sync, session_id)
 
-    # Return updated session
-    updated = await mongo.sessions().find_one(
-        {"session_id": session_id}, {"_id": 0}
-    )
+    updated = await mongo.sessions().find_one({"session_id": session_id}, {"_id": 0})
     _serialize(updated)
     return updated
 
@@ -220,6 +204,40 @@ async def retry_ehr_sync(
 
     background_tasks.add_task(openehr_sync.run_agent_sync, session_id)
     return {"status": "sync_triggered"}
+
+
+async def _run_summarise_and_sync(session_id: str) -> None:
+    """Background task: generate SOAP summary then trigger OpenEHR sync."""
+    session = await mongo.sessions().find_one({"session_id": session_id})
+    if not session:
+        return
+    summary_data = await summarizer.summarise(session)
+    now = datetime.now(tz=timezone.utc)
+    await mongo.sessions().update_one(
+        {"session_id": session_id},
+        {
+            "$set": {
+                "title": summary_data.get("title"),
+                "summary": {
+                    "soap_note": summary_data.get("soap_note", ""),
+                    "recommended_actions": summary_data.get("recommended_actions", []),
+                    "gemini_reasoning": summary_data.get("gemini_reasoning", ""),
+                    "generated_at": now,
+                },
+            }
+        },
+    )
+    # Render session recording (audio + video → MP4) and upload to GCS
+    from src.services import video_recorder as vr
+    recording_url = await vr.render_and_upload(session_id)
+    if recording_url:
+        await mongo.sessions().update_one(
+            {"session_id": session_id},
+            {"$set": {"recording_url": recording_url}},
+        )
+        logger.info("Session recording uploaded for %s: %s", session_id, recording_url)
+
+    await openehr_sync.run_agent_sync(session_id)
 
 
 def _serialize(doc: dict) -> None:

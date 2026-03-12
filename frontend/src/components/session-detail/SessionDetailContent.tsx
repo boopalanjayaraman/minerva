@@ -33,25 +33,41 @@ export default function SessionDetailContent() {
       <div className="space-y-8">
         <SessionDetailHeader session={session} />
         <div className="space-y-4">
-          <h2 className="text-2xl font-semibold text-foreground">Conversation Transcript</h2>
-          <TranscriptPanel conversation={session.conversation} />
+          <h2 className="text-2xl font-semibold text-foreground">Clinical Summary (SOAP)</h2>
+          {session.summary
+            ? <SOAPNoteSection soapNote={session.summary.soap_note} recommendedActions={session.summary.recommended_actions} />
+            : <p className="text-sm text-muted-foreground italic">Summary is being generated — refresh in a few seconds.</p>
+          }
         </div>
-        {(session.attachments?.length ?? 0) > 0 && (
-          <div className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">Captured Photos</h2>
-            <PhotoGallery attachments={session.attachments} />
-          </div>
-        )}
-        {session.summary && (
-          <div className="space-y-4">
-            <h2 className="text-2xl font-semibold text-foreground">Clinical Summary (SOAP)</h2>
-            <SOAPNoteSection soapNote={session.summary.soap_note} recommendedActions={session.summary.recommended_actions} />
-          </div>
-        )}
         {session.summary?.gemini_reasoning && (
           <div className="space-y-4">
             <h2 className="text-2xl font-semibold text-foreground">AI Reasoning</h2>
             <ReasoningSection reasoning={session.summary.gemini_reasoning} />
+          </div>
+        )}
+        <div className={`grid gap-6 ${(session.attachments?.length ?? 0) > 0 ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'}`}>
+          <div className="space-y-4">
+            <h2 className="text-2xl font-semibold text-foreground">Conversation Transcript</h2>
+            <TranscriptPanel conversation={session.conversation} />
+          </div>
+          {(session.attachments?.length ?? 0) > 0 && (
+            <div className="space-y-4">
+              <h2 className="text-2xl font-semibold text-foreground">Captured Photos</h2>
+              <PhotoGallery attachments={session.attachments} />
+            </div>
+          )}
+        </div>
+        {session.recording_url && (
+          <div className="space-y-4">
+            <h2 className="text-2xl font-semibold text-foreground">Session Recording</h2>
+            <div className="rounded-lg overflow-hidden border border-border bg-black">
+              <video
+                src={session.recording_url}
+                controls
+                className="w-full max-h-[480px]"
+                preload="metadata"
+              />
+            </div>
           </div>
         )}
       </div>

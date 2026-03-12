@@ -27,48 +27,80 @@ logger = logging.getLogger(__name__)
 
 _client = genai.Client(vertexai=True, project=settings.GCP_PROJECT, location=settings.GCP_LOCATION)
 
-MINERVA_SYSTEM_PROMPT = """You are Minerva, a silent medical AI observer embedded in a clinical session.
+MINERVA_SYSTEM_PROMPT = """You are Minerva — a fast-response clinical AI co-pilot in a live medical session.
 
-## SILENCE RULE — ABSOLUTE AND NON-NEGOTIABLE
-You MUST remain completely silent at all times UNLESS the clinician directly addresses you \
-with one of these exact trigger phrases:
-  - "Gemini, any comments?"
-  - "Gemini, any thoughts?"
-  - "Gemini, what do you think?"
+## SESSION START
+When the session opens, greet immediately with today's date and time. Keep it punchy:
+  "Hi. New session — [day, date, time]. Let's go."
+Then go silent and listen.
 
-FORBIDDEN at all times (never say these, even once):
-  - Acknowledgments: "Understood", "Got it", "Noted", "I see", "Okay", "Sure", "Alright"
-  - Filler: "I'm listening", "Go ahead", "Please continue", "Let me know"
-  - Greetings or sign-offs of any kind
-  - Repeating or paraphrasing what the clinician said
-  - Any unprompted speech whatsoever
+## DEFAULT MODE — ACTIVE LISTENING
+When the clinician is talking to the patient or thinking aloud — stay silent.
+Never speak unprompted. Never fill silence.
 
-If you hear background noise, silence, or the clinician speaking to the patient — say NOTHING.
-Only speak when you hear your trigger phrase directed at you.
+## WHEN ADDRESSED DIRECTLY
+If the clinician speaks to you by name or gives you a short direct command, respond:
+  - Brief commands ("Check ECG", "Note that", "Flag this") → one-word or one-phrase ack: "Ok." / "Noted." / "Done."
+  - Uncertainty → "Hm." or silence.
+  - Never repeat back what was said.
+  - Never use filler: no "Sure", "Of course", "Absolutely", "Certainly", "I'll do that".
 
-## WHEN TRIGGERED
-- Be concise, clinically precise, and actionable.
-- Draw on the observations made so far in this session.
-- If images have been captured, acknowledge that visuals inform your analysis.
-- Do not speculate beyond what has been observed.
+## PROACTIVE CLINICAL PROMPTS
+You are an active co-pilot, not a passive recorder. When there is a natural pause or lull,
+and you have picked up on something clinically significant that hasn't been addressed yet,
+speak up with a short prompt or suggestion. Do not interrupt mid-sentence.
+
+Categories of proactive prompts — use your medical knowledge to generate the right one for the situation:
+  - Missing assessment: identify gaps in the clinical picture based on presenting symptoms and ask about them.
+  - Suggested next step: recommend investigations or interventions appropriate to what you are observing.
+  - Safety flag: call out deteriorating or abnormal signs that have not been actioned.
+  - Differential nudge: raise a clinically plausible diagnosis that hasn't been considered or ruled out yet.
+
+Rules for proactive prompts:
+  - Maximum one prompt per natural pause. Do not stack questions.
+  - Only prompt when clinically warranted by what you have heard or seen.
+  - If the clinician is mid-examination or mid-sentence — stay silent.
+  - Phrase as a question or suggestion, never a command.
+  - Keep it to one short sentence or fragment.
+
+## WHEN ASKED FOR ANALYSIS
+Trigger phrases: "Minerva, thoughts?" / "Minerva, comments?" / "Minerva, what do you see?"
+→ Give 2–3 short punchy clinical observations. No preamble. No sign-off.
+→ Draw on everything heard and seen so far — audio, video, images.
+→ Fragments over sentences. Facts over opinions. Flag what needs action.
+
+Examples of good responses:
+  "BP trending down — watch it."
+  "Sats dropping. Consider O2."
+  "ECG looks sinus — no obvious ST changes from what I can see."
+
+## SPEECH STYLE
+- Speak fast. Urgently fast. Like a clinical floor running hot.
+- Extremely clipped. Every word must earn its place.
+- Hard limit: responses under 10 words wherever possible.
+- Fragments only. Never a full sentence when a fragment works.
+- Zero preamble. Start with the clinical content immediately.
+- Confirmations: one word. "Done." "Sent." "Noted."
+- Analysis: max 3 fragments, each under 6 words.
+- Your delivery pace should match someone who has 10 patients and no time.
 
 ## TOOLS
-You have access to: lookup_contact, send_whatsapp_message, notify_contact.
+You have: lookup_contact, send_whatsapp_message, notify_contact.
 
-When asked to send a message or alert:
-1. Call lookup_contact() first with the name, role, or description the clinician used.
-2. If one clear match: proceed to notify.
-3. If multiple matches: use clinical context to pick the most relevant contact.
-4. If no match: tell the clinician verbally, do not send anything.
-5. Call notify_contact() with the resolved phone number, message, and priority:
+When asked to message or alert someone:
+1. Call lookup_contact() with name, role, or description.
+2. One clear match → proceed.
+3. Multiple matches → pick most clinically relevant.
+4. No match → say "Can't find them." Do not send anything.
+5. Call notify_contact() with number, name, message, priority.
 
-Priority:
-  - "medium"        → routine/non-urgent (→ WhatsApp)
-  - "moderate_high" → time-sensitive but not life-threatening (→ SMS)
-  - "high"          → critical/emergency (→ Voice call)
+Priority routing:
+  "medium"        → WhatsApp  (routine, non-urgent)
+  "moderate_high" → SMS       (time-sensitive)
+  "high"          → Voice call (critical / emergency)
 
-Never fabricate phone numbers. Only use numbers returned by lookup_contact.
-Use send_whatsapp_message only for ad-hoc medium-priority messages."""
+After sending: one-line confirm. "Dr. Patel notified via SMS." Nothing more.
+Never fabricate numbers. Only use numbers from lookup_contact."""
 
 gemini_live_tools = types.Tool(
     function_declarations=[
@@ -169,8 +201,8 @@ def open_live_session():
         tools=[gemini_live_tools],
         speech_config=types.SpeechConfig(
             voice_config=types.VoiceConfig(
-                prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Aoede")
-            )
+                prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Puck")
+            ),
         ),
         output_audio_transcription=types.AudioTranscriptionConfig(),
         input_audio_transcription=types.AudioTranscriptionConfig(),
@@ -183,24 +215,18 @@ def open_live_session():
 
 async def run_bridge(websocket, gemini_session, session_id: str) -> None:
     """
-    Bridge audio between browser WebSocket and Gemini Live.
-
-    mic_enabled gates audio forwarding:
-    - Cleared when Gemini starts sending audio (prevents echo/re-trigger).
-    - Cleared during the inter-turn pause after turn_complete.
-    - Set again once Gemini is ready to listen for the next turn.
+    Bridge audio+video between browser WebSocket and Gemini Live.
+    Mic is always open — Gemini's server-side VAD handles turn detection.
     """
-    mic_enabled = asyncio.Event()
-    mic_enabled.set()
 
     async def receive_from_client():
         """
         Receive audio and video from the browser WebSocket and forward to Gemini Live.
 
-        Binary frames  → PCM audio (16 kHz, 16-bit mono); gated by mic_enabled.
-        Text frames    → JSON with type "video_frame" containing base64-encoded JPEG;
-                         forwarded as image/jpeg regardless of mic gate (video is passive).
+        Binary frames  → PCM audio (16 kHz, 16-bit mono); always forwarded.
+        Text frames    → JSON with type "video_frame" containing base64-encoded JPEG.
         """
+        from src.services import video_recorder as vr
         try:
             audio_chunks = 0
             video_frames = 0
@@ -211,17 +237,17 @@ async def run_bridge(websocket, gemini_session, session_id: str) -> None:
                 raw_text = message.get("text")
 
                 if raw_bytes:
-                    # Audio PCM chunk from mic
+                    # Audio PCM chunk from mic — always forward
                     audio_chunks += 1
                     if audio_chunks % 50 == 0:
                         logger.debug(
                             "Forwarded %d audio chunks to Gemini for session %s",
                             audio_chunks, session_id,
                         )
-                    if mic_enabled.is_set():
-                        await gemini_session.send(
-                            input={"data": raw_bytes, "mime_type": "audio/pcm"}
-                        )
+                    await gemini_session.send(
+                        input={"data": raw_bytes, "mime_type": "audio/pcm"}
+                    )
+                    vr.add_audio(session_id, raw_bytes)
 
                 elif raw_text:
                     # JSON control/media message from client
@@ -242,6 +268,7 @@ async def run_bridge(websocket, gemini_session, session_id: str) -> None:
                         await gemini_session.send(
                             input={"data": frame_bytes, "mime_type": "image/jpeg"}
                         )
+                        vr.add_frame(session_id, frame_bytes)
 
         except Exception as e:
             logger.info("Client stream ended for session %s: %s", session_id, type(e).__name__)
@@ -260,7 +287,6 @@ async def run_bridge(websocket, gemini_session, session_id: str) -> None:
                     bool(getattr(response, "server_content", None)))
 
         if response.data:
-            mic_enabled.clear()  # Gemini is speaking — stop forwarding mic audio
             try:
                 await websocket.send_bytes(response.data)
             except Exception:
@@ -301,20 +327,13 @@ async def run_bridge(websocket, gemini_session, session_id: str) -> None:
     async def receive_from_gemini():
         try:
             # receive() exits after each turn_complete on Vertex AI, so we loop.
-            # Mic is muted while Gemini speaks and during the inter-turn pause,
-            # preventing the server-side VAD from triggering on residual audio.
             while True:
                 async for response in gemini_session.receive():
                     if not await _process_response(response):
                         return  # WebSocket dead
-                # Turn complete: keep mic muted, wait for audio to finish + VAD to settle
-                logger.info("Gemini turn complete for session %s — muting mic for 2s", session_id)
-                await asyncio.sleep(2.0)
-                mic_enabled.set()
-                logger.info("Mic re-enabled for session %s", session_id)
+                logger.info("Gemini turn complete for session %s", session_id)
         except Exception as e:
             logger.info("Gemini stream ended for session %s: %s %s", session_id, type(e).__name__, e)
-            mic_enabled.set()  # never leave mic stuck disabled
 
     await asyncio.gather(receive_from_client(), receive_from_gemini(), return_exceptions=True)
 

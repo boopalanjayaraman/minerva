@@ -27,7 +27,7 @@ export default function LiveSessionContent() {
   const cameraRef = useRef<HTMLVideoElement>(null)
   const { isReady: cameraReady } = useCameraStream(cameraRef)
   const { enqueue: playAudio } = useAudioPlayback()
-  const { sendBinary, lastBinaryMessage, lastTextMessage } = useWebSocket(wsUrl)
+  const { sendBinary, sendText, lastBinaryMessage, lastTextMessage } = useWebSocket(wsUrl)
 
   const addTranscript = useCallback((role: 'user' | 'assistant', content: string) => {
     setTranscript(prev => [...prev, { role, content, timestamp: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) }])
@@ -48,6 +48,29 @@ export default function LiveSessionContent() {
   }, [lastTextMessage])
 
   const { start: startMic, stop: stopMic } = useMicStream({ onChunk: sendBinary })
+
+  // Stream camera frames to Gemini Live at ~1 fps while recording
+  useEffect(() => {
+    if (!isRecording || !cameraReady) return
+    const interval = setInterval(() => {
+      if (!cameraRef.current) return
+      const canvas = document.createElement('canvas')
+      canvas.width = cameraRef.current.videoWidth
+      canvas.height = cameraRef.current.videoHeight
+      canvas.getContext('2d')?.drawImage(cameraRef.current, 0, 0)
+      canvas.toBlob((blob) => {
+        if (!blob) return
+        const reader = new FileReader()
+        reader.onloadend = () => {
+          const base64 = (reader.result as string).split(',')[1]
+          sendText(JSON.stringify({ type: 'video_frame', data: base64 }))
+        }
+        reader.readAsDataURL(blob)
+      }, 'image/jpeg', 0.6)
+    }, 1000)
+    return () => clearInterval(interval)
+  }, [isRecording, cameraReady, sendText])
+
 
   const handleStart = async () => {
     setIsLoading(true); setError(null)
