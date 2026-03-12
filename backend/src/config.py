@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     GCP_LOCATION: str = "global"          # Standard generate API / ADK agents
     GCP_LIVE_LOCATION: str = "us-central1" # Gemini Live WebSocket API (requires regional endpoint)
     GOOGLE_CLIENT_ID: str
-    GEMINI_LIVE_MODEL: str = "gemini-2.5-flash-native-audio-preview-12-2025"
+    GEMINI_LIVE_MODEL: str = "gemini-live-2.5-flash-native-audio"
     GEMINI_FLASH_MODEL: str = "gemini-2.5-flash"
 
     # MongoDB

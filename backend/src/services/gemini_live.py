@@ -22,7 +22,7 @@ from google.genai import types
 
 from src.config import settings
 from src.services import twilio_service
-from src.services.minerva_prompt_old import MINERVA_SYSTEM_PROMPT_OLD as MINERVA_SYSTEM_PROMPT
+from src.services.minerva_prompt import MINERVA_SYSTEM_PROMPT
 
 logger = logging.getLogger(__name__)
 
@@ -122,37 +122,34 @@ def open_live_session():
 
     Must be used as:  async with open_live_session() as session:
 
-    Advanced config fields (proactivity, enable_affective_dialog, realtime_input_config)
-    are only supported on native-audio models. They are omitted for older models like
-    gemini-2.0-flash-live-001 which will reject unknown fields with a 1008 error.
+    Targets gemini-live-2.5-flash-native-audio (GA on Vertex AI):
+    - proactive_audio: model-level VAD distinguishes clinician→Minerva vs clinician→patient
+    - enable_affective_dialog: adapts tone to clinical urgency
+    - NO_INTERRUPTION: Minerva's short responses (<3s) complete before new input is processed
+    - context_window_compression: prevents context overflow during long sessions
     """
-    is_native_audio = "native-audio" in settings.GEMINI_LIVE_MODEL
-
-    config_kwargs: dict = dict(
+    config = types.LiveConnectConfig(
         response_modalities=["AUDIO"],
         system_instruction=MINERVA_SYSTEM_PROMPT,
         tools=[gemini_live_tools],
+        proactivity=types.ProactivityConfig(proactive_audio=True),
+        enable_affective_dialog=True,
+        realtime_input_config=types.RealtimeInputConfig(
+            automatic_activity_detection=types.AutomaticActivityDetection(disabled=False),
+            activity_handling=types.ActivityHandling.NO_INTERRUPTION,
+        ),
         speech_config=types.SpeechConfig(
             voice_config=types.VoiceConfig(
                 prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Puck")
             ),
         ),
+        context_window_compression=types.ContextWindowCompressionConfig(
+            trigger_tokens=25000,
+            sliding_window=types.SlidingWindow(target_tokens=12000),
+        ),
         output_audio_transcription=types.AudioTranscriptionConfig(),
         input_audio_transcription=types.AudioTranscriptionConfig(),
     )
-
-    if is_native_audio:
-        config_kwargs.update(
-            proactivity=types.ProactivityConfig(proactive_audio=True),
-            enable_affective_dialog=True,
-            realtime_input_config=types.RealtimeInputConfig(
-                automatic_activity_detection=types.AutomaticActivityDetection(disabled=False),
-                activity_handling=types.ActivityHandling.NO_INTERRUPTION,
-            ),
-        )
-        logger.info("Native audio model detected — enabling proactivity and affective dialog")
-
-    config = types.LiveConnectConfig(**config_kwargs)
     return _client.aio.live.connect(
         model=settings.GEMINI_LIVE_MODEL,
         config=config,

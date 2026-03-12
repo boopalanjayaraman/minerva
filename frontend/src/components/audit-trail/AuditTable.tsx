@@ -31,23 +31,34 @@ export default function AuditTable({ logs }: Props) {
             <TableHead className="font-semibold">Timestamp</TableHead>
             <TableHead className="font-semibold">User</TableHead>
             <TableHead className="font-semibold">Event Type</TableHead>
-            <TableHead className="font-semibold">Details</TableHead>
+            <TableHead className="font-semibold">Object</TableHead>
+            <TableHead className="font-semibold">Reference</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {logs.map((log, i) => {
             const cfg = EVENT_CONFIG[log.event_type] || { label: log.event_type, icon: 'AlertCircle', color: 'bg-gray-100 text-gray-800' }
-            const detail = log.details?.session_id ? `Session: ${log.details.session_id.slice(0, 8)}…` : JSON.stringify(log.details?.extra || {})
+            const objectCell = log.object_type
+              ? log.object_id
+                ? `${log.object_type} / ${log.object_id.slice(0, 8)}…`
+                : log.object_type
+              : '—'
+            const refCell = log.ref_type
+              ? log.ref_id
+                ? `${log.ref_type} / ${log.ref_id.slice(0, 8)}…`
+                : log.ref_type
+              : '—'
             return (
               <TableRow key={log.id || i} className="hover:bg-muted/50 transition-colors">
-                <TableCell className="text-sm text-muted-foreground">{formatTs(log.timestamp)}</TableCell>
+                <TableCell className="text-sm text-muted-foreground whitespace-nowrap">{formatTs(log.timestamp)}</TableCell>
                 <TableCell className="text-sm font-medium">{log.user_email}</TableCell>
                 <TableCell>
                   <Badge variant="outline" className={`gap-1.5 ${cfg.color}`}>
                     <SafeIcon name={cfg.icon} size={14} />{cfg.label}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-sm text-foreground max-w-md truncate">{detail}</TableCell>
+                <TableCell className="text-sm text-foreground font-mono">{objectCell}</TableCell>
+                <TableCell className="text-sm text-muted-foreground font-mono">{refCell}</TableCell>
               </TableRow>
             )
           })}

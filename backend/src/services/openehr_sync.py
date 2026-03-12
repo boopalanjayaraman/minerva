@@ -189,7 +189,7 @@ async def ensure_template_uploaded() -> None:
     Called at startup. Waits up to 60s for EHRbase to be ready,
     then uploads the OPT template if it isn't already present.
     """
-    for attempt in range(12):  # 12 × 5s = 60s
+    for attempt in range(3):  # 12 × 5s = 60s # CHANGED to 3 X 5 = 15s
         try:
             async with httpx.AsyncClient(timeout=5, auth=_EHRBASE_AUTH) as client:
                 r = await client.get(f"{EHRBASE_URL}/definition/template/adl1.4")

@@ -76,14 +76,14 @@ export default function AuditFilters({
         {/* Event Type Filter */}
         <div className="space-y-2">
           <label className="text-sm font-medium text-foreground">Event Type</label>
-          <Select value={selectedEventType || ''} onValueChange={(value) => {
-            onEventTypeChange(value || null)
+          <Select value={selectedEventType || '__all__'} onValueChange={(value) => {
+            onEventTypeChange(value === '__all__' ? null : value)
           }}>
             <SelectTrigger>
               <SelectValue placeholder="All events" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">All events</SelectItem>
+              <SelectItem value="__all__">All events</SelectItem>
               {EVENT_TYPES.map(type => (
                 <SelectItem key={type.value} value={type.value}>
                   {type.label}
