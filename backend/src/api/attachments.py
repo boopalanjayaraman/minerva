@@ -57,6 +57,10 @@ async def upload_attachment(
         event_type="CAPTURE_PHOTO",
         details={"session_id": session_id},
         request=request,
+        object_type="session",
+        object_id=session_id,
+        ref_type="attachment",
+        ref_id=attachment_id,
     )
 
     return {

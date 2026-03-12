@@ -47,6 +47,8 @@ async def start_session(request: Request, user: dict = Depends(get_auth)):
         event_type="START_SESSION",
         details={"session_id": session_id},
         request=request,
+        object_type="session",
+        object_id=session_id,
     )
 
     return {"session_id": session_id, "created_at": now.isoformat()}
@@ -82,6 +84,8 @@ async def end_session(
         event_type="END_SESSION",
         details={"session_id": session_id},
         request=request,
+        object_type="session",
+        object_id=session_id,
     )
 
     # Run summarisation and OpenEHR sync as background tasks so the client
@@ -131,6 +135,7 @@ async def list_sessions(
         user_email=user.get("email", ""),
         event_type="VIEW_DASHBOARD",
         request=request,
+        object_type="dashboard",
     )
 
     return items
@@ -158,6 +163,8 @@ async def get_session(
         event_type="VIEW_SESSION",
         details={"session_id": session_id},
         request=request,
+        object_type="session",
+        object_id=session_id,
     )
 
     return session
@@ -200,6 +207,9 @@ async def retry_ehr_sync(
         event_type="EHR_SYNC_RETRY",
         details={"session_id": session_id},
         request=request,
+        object_type="session",
+        object_id=session_id,
+        ref_type="ehr_record",
     )
 
     background_tasks.add_task(openehr_sync.run_agent_sync, session_id)

@@ -54,6 +54,10 @@ async def run_agent_sync(session_id: str) -> None:
             user_email=session["user_email"],
             event_type="EHR_SYNC_SUCCESS",
             details={"session_id": session_id},
+            object_type="session",
+            object_id=session_id,
+            ref_type="ehr_record",
+            ref_id=composition_uid,
         )
         logger.info("EHR sync succeeded for session %s", session_id)
 
@@ -81,6 +85,10 @@ async def run_agent_sync(session_id: str) -> None:
                 user_email=session["user_email"],
                 event_type="EHR_SYNC_SUCCESS",
                 details={"session_id": session_id},
+                object_type="session",
+                object_id=session_id,
+                ref_type="ehr_record",
+                ref_id=composition_uid,
             )
             logger.info("EHR sync succeeded on retry for session %s", session_id)
 
@@ -95,6 +103,9 @@ async def run_agent_sync(session_id: str) -> None:
                 user_email=session["user_email"],
                 event_type="EHR_SYNC_FAILED",
                 details={"session_id": session_id, "error": str(e2)},
+                object_type="session",
+                object_id=session_id,
+                ref_type="ehr_record",
             )
 
 

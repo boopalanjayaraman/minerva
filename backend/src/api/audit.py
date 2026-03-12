@@ -51,6 +51,7 @@ async def get_audit_logs(
         user_email=user.get("email", ""),
         event_type="VIEW_AUDIT",
         request=request,
+        object_type="audit_log",
     )
 
     return {"total": total, "items": items}

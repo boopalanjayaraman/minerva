@@ -13,5 +13,7 @@ async def logout(request: Request, user: dict = Depends(get_current_user)):
         user_email=user.get("email", ""),
         event_type="LOGOUT",
         request=request,
+        object_type="user",
+        object_id=user["sub"],
     )
     return {"status": "logged_out"}
