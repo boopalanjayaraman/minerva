@@ -14,7 +14,16 @@ export default function LoginPage() {
 
   const handleGoogle = async () => {
     setIsLoading(true); setError(null)
-    try { await signInWithGoogle() } catch { setError('Failed to sign in. Please try again.') } finally { setIsLoading(false) }
+    try {
+      await signInWithGoogle()
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code ?? ''
+      const msg = (err as { message?: string })?.message ?? String(err)
+      console.error('Sign-in error:', code, msg)
+      setError(code ? `${code}: ${msg}` : msg)
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   const handleDemo = () => { setDemoUser(); navigate('/dashboard') }
