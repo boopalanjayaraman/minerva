@@ -48,10 +48,15 @@ async def websocket_endpoint(
     logger.info("WebSocket connected for session %s", session_id)
 
     from src.services import video_recorder as vr
-    vr.start(session_id)
+    from src.services.minerva_prompt import QUICK_CONSULT_LIVE_PROMPT
+    is_clinical = session.get("session_type", "clinical") == "clinical"
+    if is_clinical:
+        vr.start(session_id)
+
+    system_prompt = None if is_clinical else QUICK_CONSULT_LIVE_PROMPT
 
     try:
-        async with gemini_live.open_live_session() as gemini_session:
+        async with gemini_live.open_live_session(system_prompt=system_prompt) as gemini_session:
             logger.info("Gemini Live session opened for %s", session_id)
             await gemini_live.run_bridge(
                 websocket=websocket,
@@ -67,7 +72,8 @@ async def websocket_endpoint(
         except Exception:
             pass  # Already closed
     finally:
-        vr.stop(session_id)
+        if is_clinical:
+            vr.stop(session_id)
 
 
 async def _authenticate_ws(websocket: WebSocket, token: str | None, api_key: str | None) -> dict | None:

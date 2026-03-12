@@ -22,6 +22,7 @@ export interface SessionSummary {
 
 export interface Session {
   session_id: string
+  session_type?: 'clinical' | 'quick_consult'
   patient_id?: number | null
   user_id: string
   user_email: string
@@ -32,7 +33,9 @@ export interface Session {
   conversation: ConversationTurn[]
   attachments: Attachment[]
   summary: SessionSummary | null
-  ehr_sync_status: 'pending' | 'success' | 'failed'
+  quick_summary?: string | null
+  quick_summary_generated_at?: string | null
+  ehr_sync_status: 'pending' | 'success' | 'failed' | 'not_applicable'
   ehr_id?: string | null
   ehr_composition_id?: string | null
   ehr_synced_at?: string | null

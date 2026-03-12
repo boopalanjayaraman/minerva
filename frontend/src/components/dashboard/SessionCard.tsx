@@ -15,9 +15,14 @@ export default function SessionCard({ session }: Props) {
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-1">
+            <div className="flex items-center gap-2 mb-1 flex-wrap">
               <code className="text-xs font-mono bg-muted px-2 py-1 rounded text-muted-foreground">{session.session_id.slice(0, 8)}</code>
               <SessionStatusBadge status={session.status} size="sm" />
+              {session.session_type === 'quick_consult' && (
+                <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300">
+                  <SafeIcon name="Zap" size={10} />Quick Consult
+                </span>
+              )}
             </div>
             <CardTitle className="text-lg line-clamp-2">{session.title || 'Untitled Session'}</CardTitle>
           </div>

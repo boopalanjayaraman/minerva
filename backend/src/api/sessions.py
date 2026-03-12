@@ -16,14 +16,19 @@ router = APIRouter(tags=["sessions"])
 
 
 @router.post("/start")
-async def start_session(request: Request, user: dict = Depends(get_auth)):
+async def start_session(
+    request: Request,
+    user: dict = Depends(get_auth),
+    session_type: str = Query("clinical", pattern="^(clinical|quick_consult)$"),
+):
     session_id = str(uuid.uuid4())
     now = datetime.now(tz=timezone.utc)
     source = "hardware" if user.get("sub") == "hardware" else "web"
 
     doc = {
         "session_id": session_id,
-        "patient_id": random.randint(100000, 999999),
+        "session_type": session_type,
+        "patient_id": random.randint(100000, 999999) if session_type == "clinical" else None,
         "user_id": user["sub"],
         "user_email": user.get("email", ""),
         "status": "active",
@@ -33,9 +38,10 @@ async def start_session(request: Request, user: dict = Depends(get_auth)):
         "conversation": [],
         "attachments": [],
         "summary": None,
+        "quick_summary": None,
         "ehr_id": None,
         "ehr_composition_id": None,
-        "ehr_sync_status": "pending",
+        "ehr_sync_status": "pending" if session_type == "clinical" else "not_applicable",
         "ehr_synced_at": None,
         "ehr_agent_reasoning": None,
         "ehr_request_payload": None,
@@ -116,6 +122,7 @@ async def list_sessions(
     projection = {
         "_id": 0,
         "session_id": 1,
+        "session_type": 1,
         "title": 1,
         "status": 1,
         "created_at": 1,
@@ -221,13 +228,20 @@ async def retry_ehr_sync(
 
 
 async def _run_summarise_and_sync(session_id: str) -> None:
-    """Background task: render video → generate SOAP summary → trigger OpenEHR sync.
+    """Background task: branch on session_type.
 
-    Video is rendered first so the summariser agent can include it as multimodal input.
+    clinical:      render video → SOAP analysis → OpenEHR sync
+    quick_consult: generate brief text summary only (no video, no EHR)
     """
     session = await mongo.sessions().find_one({"session_id": session_id})
     if not session:
         return
+
+    if session.get("session_type", "clinical") == "quick_consult":
+        await _run_quick_consult_summary(session_id, session)
+        return
+
+    # --- clinical path ---
 
     # Step 1: render session recording (audio + frames → MP4) and upload to GCS
     from src.services import video_recorder as vr
@@ -260,6 +274,25 @@ async def _run_summarise_and_sync(session_id: str) -> None:
 
     # Step 3: sync to OpenEHR
     await openehr_sync.run_agent_sync(session_id)
+
+
+async def _run_quick_consult_summary(session_id: str, session: dict) -> None:
+    """Generate a brief text summary for a quick_consult session."""
+    from src.services import quick_consult_summarizer
+    try:
+        result = await quick_consult_summarizer.summarise(session)
+        now = datetime.now(tz=timezone.utc)
+        await mongo.sessions().update_one(
+            {"session_id": session_id},
+            {"$set": {
+                "title": result.get("title"),
+                "quick_summary": result.get("quick_summary", ""),
+                "quick_summary_generated_at": now,
+            }},
+        )
+        logger.info("Quick consult summary generated for session %s", session_id)
+    except Exception as e:
+        logger.error("Quick consult summary failed for session %s: %s", session_id, e)
 
 
 def _serialize(doc: dict) -> None:

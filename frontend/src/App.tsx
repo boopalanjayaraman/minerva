@@ -4,6 +4,7 @@ import LoginPage from '@/pages/LoginPage'
 import DashboardPage from '@/pages/DashboardPage'
 import SessionDetailPage from '@/pages/SessionDetailPage'
 import LiveSessionPage from '@/pages/LiveSessionPage'
+import QuickConsultPage from '@/pages/QuickConsultPage'
 import AuditTrailPage from '@/pages/AuditTrailPage'
 
 function RequireAuth() {
@@ -22,6 +23,7 @@ export default function App() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/sessions/:sessionId" element={<SessionDetailPage />} />
           <Route path="/live" element={<LiveSessionPage />} />
+          <Route path="/quick-consult" element={<QuickConsultPage />} />
           <Route path="/audit" element={<AuditTrailPage />} />
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
         </Route>

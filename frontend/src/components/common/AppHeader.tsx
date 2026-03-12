@@ -16,6 +16,7 @@ export default function AppHeader() {
   const navItems = [
     { label: 'Dashboard', to: '/dashboard', icon: 'LayoutDashboard' },
     { label: 'Live Session', to: '/live', icon: 'Video' },
+    { label: 'Quick Consult', to: '/quick-consult', icon: 'Zap' },
     { label: 'Audit Trail', to: '/audit', icon: 'FileText' },
   ]
 

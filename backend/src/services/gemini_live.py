@@ -22,7 +22,7 @@ from google.genai import types
 
 from src.config import settings
 from src.services import twilio_service
-from src.services.minerva_prompt import MINERVA_SYSTEM_PROMPT
+from src.services.minerva_prompt import MINERVA_SYSTEM_PROMPT, QUICK_CONSULT_LIVE_PROMPT
 
 logger = logging.getLogger(__name__)
 
@@ -117,7 +117,7 @@ gemini_live_tools = types.Tool(
 )
 
 
-def open_live_session():
+def open_live_session(system_prompt: str | None = None):
     """Return the async context manager for a Gemini Live connection.
 
     Must be used as:  async with open_live_session() as session:
@@ -130,7 +130,7 @@ def open_live_session():
     """
     config = types.LiveConnectConfig(
         response_modalities=["AUDIO"],
-        system_instruction=MINERVA_SYSTEM_PROMPT,
+        system_instruction=system_prompt or MINERVA_SYSTEM_PROMPT,
         tools=[gemini_live_tools],
         proactivity=types.ProactivityConfig(proactive_audio=True),
         enable_affective_dialog=True,

@@ -2,8 +2,8 @@ import api from './api'
 import type { Session } from '@/types/session'
 
 export const sessionService = {
-  async startSession(): Promise<{ session_id: string; created_at: string }> {
-    const { data } = await api.post('/api/sessions/start')
+  async startSession(sessionType: 'clinical' | 'quick_consult' = 'clinical'): Promise<{ session_id: string; created_at: string }> {
+    const { data } = await api.post(`/api/sessions/start?session_type=${sessionType}`)
     return data
   },
   async endSession(sessionId: string): Promise<Session> {
