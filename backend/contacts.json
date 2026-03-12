@@ -5,6 +5,12 @@
     "role": "Cardiologist",
     "notes": "On-call Mon-Fri. Chief of Cardiology. Contact for any cardiac emergencies or consultations."
   },
+   {
+    "name": "Dr. Melissa",
+    "whatsapp_number": "+919884615999",
+    "role": "Duty Doctor",
+    "notes": "On-call Mon-Fri. General Physician. MD. Contact for any consultations."
+  },
   {
     "name": "Nurse Patel",
     "whatsapp_number": "+919884615999",

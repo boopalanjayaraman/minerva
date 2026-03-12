@@ -15,10 +15,11 @@ logger = logging.getLogger(__name__)
 
 _CONTACTS_FILE = Path(__file__).resolve().parents[2] / "contacts.json"
 
+Sync_Contacts_Always = True
 
 async def seed_contacts_if_empty() -> None:
     count = await mongo.contacts().count_documents({})
-    if count > 0:
+    if Sync_Contacts_Always == False and count > 0:
         logger.info("Contacts collection already has %d documents — skipping seed.", count)
         return
 

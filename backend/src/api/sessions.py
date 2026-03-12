@@ -207,27 +207,15 @@ async def retry_ehr_sync(
 
 
 async def _run_summarise_and_sync(session_id: str) -> None:
-    """Background task: generate SOAP summary then trigger OpenEHR sync."""
+    """Background task: render video → generate SOAP summary → trigger OpenEHR sync.
+
+    Video is rendered first so the summariser agent can include it as multimodal input.
+    """
     session = await mongo.sessions().find_one({"session_id": session_id})
     if not session:
         return
-    summary_data = await summarizer.summarise(session)
-    now = datetime.now(tz=timezone.utc)
-    await mongo.sessions().update_one(
-        {"session_id": session_id},
-        {
-            "$set": {
-                "title": summary_data.get("title"),
-                "summary": {
-                    "soap_note": summary_data.get("soap_note", ""),
-                    "recommended_actions": summary_data.get("recommended_actions", []),
-                    "gemini_reasoning": summary_data.get("gemini_reasoning", ""),
-                    "generated_at": now,
-                },
-            }
-        },
-    )
-    # Render session recording (audio + video → MP4) and upload to GCS
+
+    # Step 1: render session recording (audio + frames → MP4) and upload to GCS
     from src.services import video_recorder as vr
     recording_url = await vr.render_and_upload(session_id)
     if recording_url:
@@ -237,6 +225,25 @@ async def _run_summarise_and_sync(session_id: str) -> None:
         )
         logger.info("Session recording uploaded for %s: %s", session_id, recording_url)
 
+    # Step 2: generate SOAP summary with multimodal input (transcript + photos + video)
+    summary_data = await summarizer.summarise(session, recording_url=recording_url)
+    now = datetime.now(tz=timezone.utc)
+    await mongo.sessions().update_one(
+        {"session_id": session_id},
+        {
+            "$set": {
+                "title": summary_data.get("title"),
+                "summary": {
+                    "soap_note": summary_data.get("soap_note", {}),
+                    "recommended_actions": summary_data.get("recommended_actions", []),
+                    "gemini_reasoning": summary_data.get("gemini_reasoning", ""),
+                    "generated_at": now,
+                },
+            }
+        },
+    )
+
+    # Step 3: sync to OpenEHR
     await openehr_sync.run_agent_sync(session_id)
 
 

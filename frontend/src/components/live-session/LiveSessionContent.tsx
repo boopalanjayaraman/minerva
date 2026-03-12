@@ -26,7 +26,7 @@ export default function LiveSessionContent() {
 
   const cameraRef = useRef<HTMLVideoElement>(null)
   const { isReady: cameraReady } = useCameraStream(cameraRef)
-  const { enqueue: playAudio } = useAudioPlayback()
+  const { enqueue: playAudio, isPlaying } = useAudioPlayback()
   const { sendBinary, sendText, lastBinaryMessage, lastTextMessage } = useWebSocket(wsUrl)
 
   const addTranscript = useCallback((role: 'user' | 'assistant', content: string) => {
@@ -47,7 +47,9 @@ export default function LiveSessionContent() {
     }
   }, [lastTextMessage])
 
-  const { start: startMic, stop: stopMic } = useMicStream({ onChunk: sendBinary })
+  const { start: startMic, stop: stopMic } = useMicStream({
+    onChunk: (pcm) => { if (!isPlaying()) sendBinary(pcm) },
+  })
 
   // Stream camera frames to Gemini Live at ~1 fps while recording
   useEffect(() => {

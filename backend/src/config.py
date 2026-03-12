@@ -6,10 +6,11 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     # Google Cloud / Vertex AI
     GCP_PROJECT: str
-    GCP_LOCATION: str = "us-central1"
+    GCP_LOCATION: str = "global"          # Standard generate API / ADK agents
+    GCP_LIVE_LOCATION: str = "us-central1" # Gemini Live WebSocket API (requires regional endpoint)
     GOOGLE_CLIENT_ID: str
-    GEMINI_LIVE_MODEL: str = "gemini-2.0-flash-live-001"
-    GEMINI_FLASH_MODEL: str = "gemini-2.0-flash"
+    GEMINI_LIVE_MODEL: str = "gemini-2.5-flash-native-audio-preview-12-2025"
+    GEMINI_FLASH_MODEL: str = "gemini-2.5-flash"
 
     # MongoDB
     MONGODB_URI: str

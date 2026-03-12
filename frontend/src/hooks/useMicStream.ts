@@ -11,7 +11,15 @@ export function useMicStream({ onChunk }: UseMicStreamOptions) {
   const processorRef = useRef<ScriptProcessorNode | null>(null)
 
   const start = useCallback(async () => {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { sampleRate: 16000, channelCount: 1 } })
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        sampleRate: 16000,
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    })
     streamRef.current = stream
     const ctx = new AudioContext({ sampleRate: 16000 })
     contextRef.current = ctx

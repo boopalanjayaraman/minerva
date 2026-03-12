@@ -8,34 +8,40 @@ db = db.getSiblingDB("minerva");
 // ---- Contacts ---------------------------------------------------------------
 db.contacts.insertMany([
   {
-    name: "Dr. Graham",
-    whatsapp_number: "+14155551001",
-    role: "Cardiologist",
-    notes: "On-call Mon-Fri. Chief of Cardiology. Contact for any cardiac emergencies or consultations."
+    "name": "Dr. Graham",
+    "whatsapp_number": "+919884615999",
+    "role": "Cardiologist",
+    "notes": "On-call Mon-Fri. Chief of Cardiology. Contact for any cardiac emergencies or consultations."
+  },
+   {
+    "name": "Dr. Melissa",
+    "whatsapp_number": "+919884615999",
+    "role": "Duty Doctor",
+    "notes": "On-call Mon-Fri. General Physician. MD. Contact for any consultations."
   },
   {
-    name: "Nurse Patel",
-    whatsapp_number: "+14155551002",
-    role: "Emergency Nurse",
-    notes: "ICU team lead. First point of contact for ICU bed requests and critical care coordination."
+    "name": "Nurse Patel",
+    "whatsapp_number": "+919884615999",
+    "role": "Emergency Nurse",
+    "notes": "ICU team lead. First point of contact for ICU bed requests and critical care coordination."
   },
   {
-    name: "Dr. Chen",
-    whatsapp_number: "+14155551003",
-    role: "Radiologist",
-    notes: "Available for urgent imaging reads. Contact for X-ray, CT, and MRI result discussions."
+    "name": "Dr. Chen",
+    "whatsapp_number": "+919884615999",
+    "role": "Radiologist",
+    "notes": "Available for urgent imaging reads. Contact for X-ray, CT, and MRI result discussions."
   },
   {
-    name: "Dr. Okonkwo",
-    whatsapp_number: "+14155551004",
-    role: "Trauma Surgeon",
-    notes: "On-call weekends. Lead trauma surgeon. Contact for surgical emergencies and trauma cases."
+    "name": "Dr. Okonkwo",
+    "whatsapp_number": "+919884615999",
+    "role": "Trauma Surgeon",
+    "notes": "On-call weekends. Lead trauma surgeon. Contact for surgical emergencies and trauma cases."
   },
   {
-    name: "Nurse Rivera",
-    whatsapp_number: "+14155551005",
-    role: "Head Nurse",
-    notes: "Ward coordinator. Contact for bed management, staffing issues, and general ward queries."
+    "name": "Nurse Rivera",
+    "whatsapp_number": "+919884615999",
+    "role": "Head Nurse",
+    "notes": "Ward coordinator. Contact for bed management, staffing issues, and general ward queries."
   }
 ]);
 
