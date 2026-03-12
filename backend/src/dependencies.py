@@ -1,24 +1,27 @@
 from typing import Optional
 
 import bcrypt
+import firebase_admin
+from firebase_admin import auth as firebase_auth, credentials
 from fastapi import Header, HTTPException
-from google.auth.transport import requests as google_requests
-from google.oauth2 import id_token
 
 from src.config import settings
 from src.db import mongo
 
+# Initialise Firebase Admin once (uses Application Default Credentials on
+# Cloud Run; locally run: gcloud auth application-default login)
+if not firebase_admin._apps:
+    firebase_admin.initialize_app(credentials.ApplicationDefault())
+
 
 async def get_current_user(authorization: str = Header(...)) -> dict:
-    """Verify Google ID token. Returns decoded payload (sub, email, name, picture)."""
+    """Verify Firebase ID token. Returns decoded payload (uid, email, name, picture)."""
     token = authorization.removeprefix("Bearer ").strip()
     try:
-        payload = id_token.verify_oauth2_token(
-            token,
-            google_requests.Request(),
-            settings.GOOGLE_CLIENT_ID,
-        )
-        return payload
+        decoded = firebase_auth.verify_id_token(token)
+        # Normalise to the same shape the rest of the code expects
+        decoded.setdefault("sub", decoded.get("uid", ""))
+        return decoded
     except Exception:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
 

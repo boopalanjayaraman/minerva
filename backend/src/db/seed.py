@@ -13,7 +13,7 @@ from src.db import mongo
 
 logger = logging.getLogger(__name__)
 
-_CONTACTS_FILE = Path(__file__).resolve().parents[3] / "contacts.json"
+_CONTACTS_FILE = Path(__file__).resolve().parents[2] / "contacts.json"
 
 
 async def seed_contacts_if_empty() -> None:

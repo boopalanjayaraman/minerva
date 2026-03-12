@@ -30,13 +30,13 @@ export default function SessionCard({ session }: Props) {
           <span className="text-xs">•</span>
           <SafeIcon name="Clock" size={16} /><span>{formatTime(session.created_at)}</span>
         </div>
-        {session.conversation.length > 0 && (
+        {(session.conversation?.length ?? 0) > 0 && (
           <div className="pt-2 border-t border-border">
             <p className="text-xs text-muted-foreground font-medium mb-1">{session.conversation.length} turn{session.conversation.length !== 1 ? 's' : ''}</p>
             <p className="text-sm text-foreground line-clamp-2">{session.conversation[0]?.content || 'No transcript available'}</p>
           </div>
         )}
-        {session.attachments.length > 0 && (
+        {(session.attachments?.length ?? 0) > 0 && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground pt-2 border-t border-border">
             <SafeIcon name="Image" size={14} /><span>{session.attachments.length} photo{session.attachments.length !== 1 ? 's' : ''}</span>
           </div>

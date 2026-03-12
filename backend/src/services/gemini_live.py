@@ -140,8 +140,11 @@ gemini_live_tools = types.Tool(
 )
 
 
-async def open_live_session(session_id: str):
-    """Open a new Gemini Live session with Minerva config."""
+def open_live_session():
+    """Return the async context manager for a Gemini Live connection.
+
+    Must be used as:  async with open_live_session() as session:
+    """
     config = types.LiveConnectConfig(
         response_modalities=["AUDIO", "TEXT"],
         system_instruction=MINERVA_SYSTEM_PROMPT,
@@ -152,11 +155,10 @@ async def open_live_session(session_id: str):
             )
         ),
     )
-    session = await _client.aio.live.connect(
+    return _client.aio.live.connect(
         model=settings.GEMINI_LIVE_MODEL,
         config=config,
     )
-    return session
 
 
 async def run_bridge(websocket, gemini_session, session_id: str) -> None:

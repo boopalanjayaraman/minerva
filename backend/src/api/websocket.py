@@ -3,7 +3,7 @@ import logging
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from src.db import mongo
-from src.services import gemini_live, session_manager
+from src.services import gemini_live
 
 logger = logging.getLogger(__name__)
 
@@ -47,39 +47,32 @@ async def websocket_endpoint(
     await websocket.accept()
     logger.info("WebSocket connected for session %s", session_id)
 
-    # Open or reuse Gemini Live stream for this session
-    gemini_session = await session_manager.get_or_create_gemini_session(session_id)
-
     try:
-        # Run bidirectional bridge concurrently
-        await gemini_live.run_bridge(
-            websocket=websocket,
-            gemini_session=gemini_session,
-            session_id=session_id,
-        )
+        async with gemini_live.open_live_session() as gemini_session:
+            logger.info("Gemini Live session opened for %s", session_id)
+            await gemini_live.run_bridge(
+                websocket=websocket,
+                gemini_session=gemini_session,
+                session_id=session_id,
+            )
     except WebSocketDisconnect:
         logger.info("WebSocket disconnected for session %s", session_id)
     except Exception as e:
         logger.error("WebSocket error for session %s: %s", session_id, e)
         await websocket.close(code=1011, reason="Internal error")
-    finally:
-        session_manager.mark_paused(session_id)
 
 
 async def _authenticate_ws(websocket: WebSocket, token: str | None, api_key: str | None) -> dict | None:
     """Authenticate via token or API key. Returns user dict or closes socket and returns None."""
     import bcrypt
-    from google.auth.transport import requests as google_requests
-    from google.oauth2 import id_token
-    from src.config import settings
+    from firebase_admin import auth as firebase_auth
     from src.db import mongo
 
     if token:
         try:
-            payload = id_token.verify_oauth2_token(
-                token, google_requests.Request(), settings.GOOGLE_CLIENT_ID
-            )
-            return payload
+            decoded = firebase_auth.verify_id_token(token)
+            decoded.setdefault("sub", decoded.get("uid", ""))
+            return decoded
         except Exception:
             await websocket.close(code=4001, reason="Invalid token")
             return None
