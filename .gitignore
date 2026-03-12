@@ -8,3 +8,7 @@ backend/src/__pycache__/
 **/__pycache__
 .claude/settings.local.json
 **/.pytest_cache
+**/env.yaml
+**/.env.production
+**/localcommands
+frontend/dist/
