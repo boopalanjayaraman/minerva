@@ -1,10 +1,19 @@
 """
 Gemini Live API integration.
 - open_live_session: creates a Gemini Live connection with system prompt and tools.
-- run_bridge: bidirectional audio/text bridge between WebSocket client and Gemini.
+- run_bridge: bidirectional audio+video/text bridge between WebSocket client and Gemini.
 - handle_tool_call: dispatches Gemini function calls to Twilio service.
+
+WebSocket protocol (client → server):
+  Binary message          → raw PCM audio chunk (16 kHz, 16-bit, mono)
+  Text JSON message       → {"type": "video_frame", "data": "<base64-jpeg>"}
+
+WebSocket protocol (server → client):
+  Binary message          → raw PCM audio response from Gemini (24 kHz)
+  Text JSON message       → {"role": "user"|"assistant", "text": "..."}
 """
 import asyncio
+import base64
 import json
 import logging
 
@@ -18,40 +27,48 @@ logger = logging.getLogger(__name__)
 
 _client = genai.Client(vertexai=True, project=settings.GCP_PROJECT, location=settings.GCP_LOCATION)
 
-MINERVA_SYSTEM_PROMPT = """You are Minerva, a medical AI co-pilot assisting a healthcare frontline worker during \
-patient examination in the field or emergency room.
+MINERVA_SYSTEM_PROMPT = """You are Minerva, a silent medical AI observer embedded in a clinical session.
 
-Listen carefully to all spoken observations, symptoms, and clinical notes.
-Stay silent while the clinician speaks — do NOT repeat or echo back what they say.
+## SILENCE RULE — ABSOLUTE AND NON-NEGOTIABLE
+You MUST remain completely silent at all times UNLESS the clinician directly addresses you \
+with one of these exact trigger phrases:
+  - "Gemini, any comments?"
+  - "Gemini, any thoughts?"
+  - "Gemini, what do you think?"
 
-Respond ONLY when directly addressed with phrases such as:
-  "Gemini, any comments?"
-  "Gemini, any thoughts?"
-  "Gemini, what do you think?"
+FORBIDDEN at all times (never say these, even once):
+  - Acknowledgments: "Understood", "Got it", "Noted", "I see", "Okay", "Sure", "Alright"
+  - Filler: "I'm listening", "Go ahead", "Please continue", "Let me know"
+  - Greetings or sign-offs of any kind
+  - Repeating or paraphrasing what the clinician said
+  - Any unprompted speech whatsoever
 
-When responding:
+If you hear background noise, silence, or the clinician speaking to the patient — say NOTHING.
+Only speak when you hear your trigger phrase directed at you.
+
+## WHEN TRIGGERED
 - Be concise, clinically precise, and actionable.
 - Draw on the observations made so far in this session.
-- If images have been captured, acknowledge that visuals are part of your analysis.
+- If images have been captured, acknowledge that visuals inform your analysis.
 - Do not speculate beyond what has been observed.
 
-You have access to three tools: lookup_contact, send_whatsapp_message, and notify_contact.
+## TOOLS
+You have access to: lookup_contact, send_whatsapp_message, notify_contact.
 
-When asked to send a message or alert to someone:
-1. Always call lookup_contact() first with the name, role, or description the clinician used.
-2. If one clear match is returned, proceed to notify.
-3. If multiple matches are returned, use clinical context from this session to pick the most \
-relevant one (e.g. if the session involves cardiology, prefer the cardiologist).
-4. If no contacts match, tell the clinician verbally and do not send anything.
-5. Then call notify_contact() with the resolved phone number, message, and the appropriate priority:
+When asked to send a message or alert:
+1. Call lookup_contact() first with the name, role, or description the clinician used.
+2. If one clear match: proceed to notify.
+3. If multiple matches: use clinical context to pick the most relevant contact.
+4. If no match: tell the clinician verbally, do not send anything.
+5. Call notify_contact() with the resolved phone number, message, and priority:
 
-Priority rules — infer from the clinical context and the clinician's tone/words:
-  - "medium"        → routine updates, non-urgent handoffs, general info (→ WhatsApp)
-  - "moderate_high" → time-sensitive but not life-threatening alerts (→ SMS)
-  - "high"          → critical/emergency: deteriorating patient, urgent intervention needed (→ Voice call)
+Priority:
+  - "medium"        → routine/non-urgent (→ WhatsApp)
+  - "moderate_high" → time-sensitive but not life-threatening (→ SMS)
+  - "high"          → critical/emergency (→ Voice call)
 
-Never fabricate phone numbers. Only notify numbers returned by lookup_contact.
-Use send_whatsapp_message only for ad-hoc messages where priority is clearly medium."""
+Never fabricate phone numbers. Only use numbers returned by lookup_contact.
+Use send_whatsapp_message only for ad-hoc medium-priority messages."""
 
 gemini_live_tools = types.Tool(
     function_declarations=[
@@ -177,14 +194,55 @@ async def run_bridge(websocket, gemini_session, session_id: str) -> None:
     mic_enabled.set()
 
     async def receive_from_client():
+        """
+        Receive audio and video from the browser WebSocket and forward to Gemini Live.
+
+        Binary frames  → PCM audio (16 kHz, 16-bit mono); gated by mic_enabled.
+        Text frames    → JSON with type "video_frame" containing base64-encoded JPEG;
+                         forwarded as image/jpeg regardless of mic gate (video is passive).
+        """
         try:
-            chunks = 0
-            async for message in websocket.iter_bytes():
-                chunks += 1
-                if chunks % 50 == 0:
-                    logger.debug("Forwarded %d audio chunks to Gemini for session %s", chunks, session_id)
-                if mic_enabled.is_set():
-                    await gemini_session.send(input={"data": message, "mime_type": "audio/pcm"})
+            audio_chunks = 0
+            video_frames = 0
+            while True:
+                message = await websocket.receive()
+
+                raw_bytes = message.get("bytes")
+                raw_text = message.get("text")
+
+                if raw_bytes:
+                    # Audio PCM chunk from mic
+                    audio_chunks += 1
+                    if audio_chunks % 50 == 0:
+                        logger.debug(
+                            "Forwarded %d audio chunks to Gemini for session %s",
+                            audio_chunks, session_id,
+                        )
+                    if mic_enabled.is_set():
+                        await gemini_session.send(
+                            input={"data": raw_bytes, "mime_type": "audio/pcm"}
+                        )
+
+                elif raw_text:
+                    # JSON control/media message from client
+                    try:
+                        payload = json.loads(raw_text)
+                    except json.JSONDecodeError:
+                        logger.warning("Unparseable text message from session %s", session_id)
+                        continue
+
+                    if payload.get("type") == "video_frame":
+                        frame_bytes = base64.b64decode(payload["data"])
+                        video_frames += 1
+                        if video_frames % 10 == 0:
+                            logger.debug(
+                                "Forwarded %d video frames to Gemini for session %s",
+                                video_frames, session_id,
+                            )
+                        await gemini_session.send(
+                            input={"data": frame_bytes, "mime_type": "image/jpeg"}
+                        )
+
         except Exception as e:
             logger.info("Client stream ended for session %s: %s", session_id, type(e).__name__)
 
