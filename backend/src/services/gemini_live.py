@@ -167,8 +167,15 @@ def open_live_session():
 async def run_bridge(websocket, gemini_session, session_id: str) -> None:
     """
     Bridge audio between browser WebSocket and Gemini Live.
-    receive() is a continuous stream across all turns — no outer loop needed.
+
+    mic_enabled gates audio forwarding:
+    - Cleared when Gemini starts sending audio (prevents echo/re-trigger).
+    - Cleared during the inter-turn pause after turn_complete.
+    - Set again once Gemini is ready to listen for the next turn.
     """
+    mic_enabled = asyncio.Event()
+    mic_enabled.set()
+
     async def receive_from_client():
         try:
             chunks = 0
@@ -176,7 +183,8 @@ async def run_bridge(websocket, gemini_session, session_id: str) -> None:
                 chunks += 1
                 if chunks % 50 == 0:
                     logger.debug("Forwarded %d audio chunks to Gemini for session %s", chunks, session_id)
-                await gemini_session.send(input={"data": message, "mime_type": "audio/pcm"})
+                if mic_enabled.is_set():
+                    await gemini_session.send(input={"data": message, "mime_type": "audio/pcm"})
         except Exception as e:
             logger.info("Client stream ended for session %s: %s", session_id, type(e).__name__)
 
@@ -194,6 +202,7 @@ async def run_bridge(websocket, gemini_session, session_id: str) -> None:
                     bool(getattr(response, "server_content", None)))
 
         if response.data:
+            mic_enabled.clear()  # Gemini is speaking — stop forwarding mic audio
             try:
                 await websocket.send_bytes(response.data)
             except Exception:
@@ -234,16 +243,20 @@ async def run_bridge(websocket, gemini_session, session_id: str) -> None:
     async def receive_from_gemini():
         try:
             # receive() exits after each turn_complete on Vertex AI, so we loop.
-            # 1-second pause between turns lets the server-side VAD settle and
-            # prevents Gemini from immediately re-triggering on ambient audio.
+            # Mic is muted while Gemini speaks and during the inter-turn pause,
+            # preventing the server-side VAD from triggering on residual audio.
             while True:
                 async for response in gemini_session.receive():
                     if not await _process_response(response):
                         return  # WebSocket dead
-                logger.info("Gemini turn complete for session %s", session_id)
-                await asyncio.sleep(1.0)
+                # Turn complete: keep mic muted, wait for audio to finish + VAD to settle
+                logger.info("Gemini turn complete for session %s — muting mic for 2s", session_id)
+                await asyncio.sleep(2.0)
+                mic_enabled.set()
+                logger.info("Mic re-enabled for session %s", session_id)
         except Exception as e:
             logger.info("Gemini stream ended for session %s: %s %s", session_id, type(e).__name__, e)
+            mic_enabled.set()  # never leave mic stuck disabled
 
     await asyncio.gather(receive_from_client(), receive_from_gemini(), return_exceptions=True)
 
