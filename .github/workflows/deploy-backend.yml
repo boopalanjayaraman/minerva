@@ -27,8 +27,9 @@ jobs:
 
       - name: Build and push image
         run: |
-          gcloud builds submit ./backend \
-            --tag us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT }}/minerva/backend:${{ github.sha }}
+          IMAGE=us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT }}/minerva/backend:${{ github.sha }}
+          docker build -t "${IMAGE}" ./backend
+          docker push "${IMAGE}"
 
       - name: Deploy to Cloud Run
         env:
