@@ -26,6 +26,10 @@ from src.services.minerva_prompt import MINERVA_SYSTEM_PROMPT, QUICK_CONSULT_LIV
 
 logger = logging.getLogger(__name__)
 
+# Per-session notification tracking: prevents duplicate/runaway notifications.
+# Key = session_id, Value = dict of {phone_number: {"attempts": int, "succeeded": bool}}
+_notification_tracker: dict[str, dict[str, dict]] = {}
+
 # Live API requires a regional endpoint — use GCP_LIVE_LOCATION (us-central1), not the global one
 _client = genai.Client(vertexai=True, project=settings.GCP_PROJECT, location=settings.GCP_LIVE_LOCATION)
 
@@ -117,22 +121,25 @@ gemini_live_tools = types.Tool(
 )
 
 
-def open_live_session(system_prompt: str | None = None):
+def open_live_session(system_prompt: str | None = None, is_quick_consult: bool = False):
     """Return the async context manager for a Gemini Live connection.
 
     Must be used as:  async with open_live_session() as session:
 
     Targets gemini-live-2.5-flash-native-audio (GA on Vertex AI):
-    - proactive_audio: model-level VAD distinguishes clinician→Minerva vs clinician→patient
+    - Clinical: proactive_audio=True (model decides when to speak), NO_INTERRUPTION
+    - Quick consult: proactive_audio=False (standard turn-based Q&A), NO_INTERRUPTION
     - enable_affective_dialog: adapts tone to clinical urgency
-    - NO_INTERRUPTION: Minerva's short responses (<3s) complete before new input is processed
     - context_window_compression: prevents context overflow during long sessions
+    - Language restricted to English and Tamil via system prompt
     """
     config = types.LiveConnectConfig(
         response_modalities=["AUDIO"],
         system_instruction=system_prompt or MINERVA_SYSTEM_PROMPT,
         tools=[gemini_live_tools],
-        proactivity=types.ProactivityConfig(proactive_audio=True),
+        proactivity=types.ProactivityConfig(
+            proactive_audio=not is_quick_consult,
+        ),
         enable_affective_dialog=True,
         realtime_input_config=types.RealtimeInputConfig(
             automatic_activity_detection=types.AutomaticActivityDetection(disabled=False),
@@ -281,6 +288,9 @@ async def run_bridge(websocket, gemini_session, session_id: str) -> None:
     await asyncio.gather(receive_from_client(), receive_from_gemini(), return_exceptions=True)
 
 
+_MAX_NOTIFICATION_ATTEMPTS = 3
+
+
 async def handle_tool_call(tool_call, session_id: str) -> types.FunctionResponse:
     fn = tool_call.function_calls[0]
     args = dict(fn.args)
@@ -290,24 +300,75 @@ async def handle_tool_call(tool_call, session_id: str) -> types.FunctionResponse
     if fn.name == "lookup_contact":
         result = await twilio_service.lookup_contact(args["query"])
     elif fn.name == "send_whatsapp_message":
-        result = await twilio_service.send_whatsapp_message(
-            phone_number=args["phone_number"],
-            recipient_name=args["recipient_name"],
-            message=args["message"],
-        )
+        phone = args["phone_number"]
+        blocked, reason = _check_notification_limit(session_id, phone)
+        if blocked:
+            result = {"success": False, "blocked": True, "reason": reason}
+        else:
+            result = await twilio_service.send_whatsapp_message(
+                phone_number=phone,
+                recipient_name=args["recipient_name"],
+                message=args["message"],
+            )
+            _record_notification(session_id, phone, result.get("success", False))
     elif fn.name == "notify_contact":
-        result = await _run_notification_agent(
-            phone_number=args["phone_number"],
-            recipient_name=args["recipient_name"],
-            message=args["message"],
-            priority=args["priority"],
-        )
+        phone = args["phone_number"]
+        blocked, reason = _check_notification_limit(session_id, phone)
+        if blocked:
+            result = {"success": False, "blocked": True, "reason": reason}
+        else:
+            result = await _run_notification_agent(
+                phone_number=phone,
+                recipient_name=args["recipient_name"],
+                message=args["message"],
+                priority=args["priority"],
+            )
+            _record_notification(session_id, phone, result.get("success", False))
     else:
         result = {"error": f"Unknown tool: {fn.name}"}
 
     await _append_turn(session_id, "assistant", str(result), "tool_result")
 
     return types.FunctionResponse(name=fn.name, response=result)
+
+
+def cleanup_notification_tracker(session_id: str) -> None:
+    """Remove tracking data for a finished session to prevent memory leaks."""
+    _notification_tracker.pop(session_id, None)
+
+
+def _check_notification_limit(session_id: str, phone_number: str) -> tuple[bool, str]:
+    """Check if a notification to this phone in this session should be blocked.
+
+    Returns (blocked: bool, reason: str).
+    """
+    tracker = _notification_tracker.get(session_id, {})
+    entry = tracker.get(phone_number)
+    if entry is None:
+        return False, ""
+    if entry["succeeded"]:
+        return True, f"Notification already delivered to {phone_number}. Do not retry."
+    if entry["attempts"] >= _MAX_NOTIFICATION_ATTEMPTS:
+        return True, f"Max {_MAX_NOTIFICATION_ATTEMPTS} attempts reached for {phone_number}. Stop retrying."
+    return False, ""
+
+
+def _record_notification(session_id: str, phone_number: str, success: bool) -> None:
+    """Record a notification attempt for dedup tracking."""
+    if session_id not in _notification_tracker:
+        _notification_tracker[session_id] = {}
+    tracker = _notification_tracker[session_id]
+    if phone_number not in tracker:
+        tracker[phone_number] = {"attempts": 0, "succeeded": False}
+    tracker[phone_number]["attempts"] += 1
+    if success:
+        tracker[phone_number]["succeeded"] = True
+    logger.info(
+        "Notification tracker [%s → %s]: attempts=%d, succeeded=%s",
+        session_id, phone_number,
+        tracker[phone_number]["attempts"],
+        tracker[phone_number]["succeeded"],
+    )
 
 
 async def _run_notification_agent(

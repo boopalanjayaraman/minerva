@@ -7,9 +7,10 @@ import type { Session } from '@/types/session'
 interface Props { session: Session }
 
 const STATUS_CONFIG = {
-  success: { label: 'Synced', icon: 'CheckCircle2', color: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300', border: 'border-green-200 dark:border-green-800', bg: 'bg-green-50/40 dark:bg-green-950/20' },
-  failed:  { label: 'Failed',  icon: 'AlertCircle',  color: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',   border: 'border-red-200 dark:border-red-800',   bg: 'bg-red-50/40 dark:bg-red-950/20'   },
-  pending: { label: 'Pending', icon: 'Loader2',      color: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300', border: 'border-amber-200 dark:border-amber-800', bg: 'bg-amber-50/40 dark:bg-amber-950/20' },
+  success:        { label: 'Synced',      icon: 'CheckCircle2', color: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',   border: 'border-green-200 dark:border-green-800',   bg: 'bg-green-50/40 dark:bg-green-950/20'   },
+  failed:         { label: 'Failed',      icon: 'AlertCircle',  color: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',           border: 'border-red-200 dark:border-red-800',       bg: 'bg-red-50/40 dark:bg-red-950/20'       },
+  pending:        { label: 'Pending',     icon: 'Loader2',      color: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',   border: 'border-amber-200 dark:border-amber-800',   bg: 'bg-amber-50/40 dark:bg-amber-950/20'   },
+  not_applicable: { label: 'N/A',         icon: 'Minus',        color: 'bg-muted text-muted-foreground',                                         border: 'border-border',                            bg: 'bg-muted/20'                           },
 }
 
 function formatTs(ts: string) {

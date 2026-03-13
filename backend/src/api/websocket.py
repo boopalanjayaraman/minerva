@@ -56,7 +56,10 @@ async def websocket_endpoint(
     system_prompt = None if is_clinical else QUICK_CONSULT_LIVE_PROMPT
 
     try:
-        async with gemini_live.open_live_session(system_prompt=system_prompt) as gemini_session:
+        async with gemini_live.open_live_session(
+            system_prompt=system_prompt,
+            is_quick_consult=not is_clinical,
+        ) as gemini_session:
             logger.info("Gemini Live session opened for %s", session_id)
             await gemini_live.run_bridge(
                 websocket=websocket,
@@ -74,6 +77,7 @@ async def websocket_endpoint(
     finally:
         if is_clinical:
             vr.stop(session_id)
+        gemini_live.cleanup_notification_tracker(session_id)
 
 
 async def _authenticate_ws(websocket: WebSocket, token: str | None, api_key: str | None) -> dict | None:
