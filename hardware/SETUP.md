@@ -59,8 +59,12 @@ On your Mac/PC:
 ```bash
 sudo apt update && sudo apt upgrade -y
 
+# Check your Python version first:
+python3 --version
+# Bookworm ships with Python 3.11, Bullseye with 3.9 — use whichever is installed
+
 sudo apt install -y \
-    python3.11 python3.11-venv python3-pip \
+    python3-venv python3-pip \
     portaudio19-dev \
     python3-picamera2 \
     git \
@@ -71,14 +75,13 @@ sudo apt install -y \
 
 ## Step 4 — Enable the Pi Camera
 
+> **Bookworm (Python 3.11+):** The camera option was removed from `raspi-config` because
+> `libcamera` is enabled by default. Skip straight to the verify step below.
+
+**Bullseye only** (older OS):
 ```bash
 sudo raspi-config
-```
-
-Navigate: **Interface Options → Camera → Enable → Finish → Reboot**
-
-After reboot, SSH back in:
-```bash
+# Navigate: Interface Options → Camera → Enable → Finish → Reboot
 ssh pi@<pi-ip-address>
 ```
 
@@ -87,6 +90,10 @@ Verify camera works:
 libcamera-hello --timeout 2000
 # Should show a brief camera preview without errors
 ```
+
+If the camera is not detected, check:
+1. Ribbon cable is fully seated (silver contacts face toward the board on Pi Zero)
+2. `camera_auto_detect=1` is set in `/boot/firmware/config.txt` (add it and reboot if missing)
 
 ---
 
@@ -120,7 +127,7 @@ cd ~/minerva/hardware
 ### Set up Python environment
 
 ```bash
-python3.11 -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt
