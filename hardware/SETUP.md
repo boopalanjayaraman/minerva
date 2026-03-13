@@ -90,12 +90,36 @@ libcamera-hello --timeout 2000
 
 ---
 
-## Step 5 — Clone the repo and set up the hardware client
+## Step 5 — Get the code and set up the hardware client
+
+### Option A — Clone from Git
 
 ```bash
 git clone https://github.com/your-org/minerva.git
 cd minerva/hardware
+```
 
+### Option B — Copy from your development machine (no Git required)
+
+On the Pi:
+```bash
+mkdir -p ~/minerva/hardware
+```
+
+From your Mac/PC:
+```bash
+scp -r /path/to/minerva/hardware/* pi@<pi-ip-address>:~/minerva/hardware/
+```
+
+Then SSH into the Pi:
+```bash
+ssh pi@<pi-ip-address>
+cd ~/minerva/hardware
+```
+
+### Set up Python environment
+
+```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
@@ -132,10 +156,18 @@ nano .env
 
 Fill in:
 ```
-BACKEND_HTTP_URL=http://<your-backend-ip>:8000
-BACKEND_WS_URL=ws://<your-backend-ip>:8000
+# For Cloud Run deployment:
+BACKEND_HTTP_URL=https://<your-cloud-run-url>
+BACKEND_WS_URL=wss://<your-cloud-run-url>
+
+# For local backend:
+# BACKEND_HTTP_URL=http://<your-backend-ip>:8000
+# BACKEND_WS_URL=ws://<your-backend-ip>:8000
+
 API_KEY=<raw-key-from-step-6>
 ```
+
+> **Note:** Cloud Run uses `https://` and `wss://` (not `http://` and `ws://`).
 
 Save: `Ctrl+O`, Enter, `Ctrl+X`
 
@@ -143,13 +175,15 @@ Save: `Ctrl+O`, Enter, `Ctrl+X`
 
 ## Step 8 — Add wake word models
 
-The hardware client needs three `.onnx` model files for wake word detection.
+The hardware client needs five `.onnx` model files for wake word detection.
 Place them in `~/minerva/hardware/models/`:
 
 ```
-models/start_session.onnx
-models/capture_photo.onnx
-models/end_session.onnx
+models/start_session.onnx    # "Minerva New Session"   → starts clinical session
+models/capture_photo.onnx    # "Minerva Capture Photo"  → captures photo (clinical only)
+models/end_session.onnx      # "Minerva End Session"    → ends clinical session
+models/new_question.onnx     # "Minerva New Question"   → starts quick consult session
+models/end_question.onnx     # "Minerva End Question"   → ends quick consult session
 ```
 
 **To train custom models**, follow the OpenWakeWord training guide:
@@ -197,12 +231,17 @@ Expected output:
 [wake]    Detector started — listening for wake words.
 [mic]     Reader started.
 [player]  Audio player started.
-[minerva] Ready. Say 'start session' to begin.
+[minerva] Ready. Listening for wake words...
 ```
 
-Say **"start session"** → the Pi calls the backend, opens the WebSocket, and starts streaming.
-Say **"capture photo"** → camera captures and uploads to backend.
-Say **"end session"** → session ends, Gemini generates SOAP note.
+### Clinical Session (audio + video streaming)
+Say **"Minerva New Session"** → starts clinical session, streams audio + video to backend.
+Say **"Minerva Capture Photo"** → camera captures and uploads photo as attachment.
+Say **"Minerva End Session"** → ends session, Gemini generates SOAP note.
+
+### Quick Consult (audio only, no video)
+Say **"Minerva New Question"** → starts quick consult session, streams audio only.
+Say **"Minerva End Question"** → ends quick consult, generates brief summary.
 
 Press `Ctrl+C` to stop manually.
 
