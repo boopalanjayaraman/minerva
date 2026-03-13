@@ -31,6 +31,22 @@ jobs:
             --tag us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT }}/minerva/backend:${{ github.sha }}
 
       - name: Deploy to Cloud Run
+        env:
+          GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
+          GEMINI_LIVE_MODEL: ${{ secrets.GEMINI_LIVE_MODEL }}
+          GEMINI_FLASH_MODEL: ${{ secrets.GEMINI_FLASH_MODEL }}
+          GCS_BUCKET_NAME: ${{ secrets.GCS_BUCKET_NAME }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          ALLOWED_ORIGINS: ${{ secrets.ALLOWED_ORIGINS }}
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
+          TWILIO_AUTH_TOKEN: ${{ secrets.TWILIO_AUTH_TOKEN }}
+          TWILIO_WHATSAPP_FROM: ${{ secrets.TWILIO_WHATSAPP_FROM }}
+          TWILIO_PHONE_FROM: ${{ secrets.TWILIO_PHONE_FROM }}
+          DEVICE_API_KEY_HASH: ${{ secrets.DEVICE_API_KEY_HASH }}
+          EHRBASE_URL: ${{ secrets.EHRBASE_URL }}
+          EHRBASE_USERNAME: ${{ secrets.EHRBASE_USERNAME }}
+          EHRBASE_PASSWORD: ${{ secrets.EHRBASE_PASSWORD }}
         run: |
           gcloud run deploy minerva-backend \
             --image us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT }}/minerva/backend:${{ github.sha }} \
@@ -39,6 +55,19 @@ jobs:
             --allow-unauthenticated \
             --port 8080 \
             --min-instances 1 \
-            --set-env-vars "GCP_PROJECT=${{ secrets.GCP_PROJECT }},GCP_LIVE_LOCATION=us-central1,GEMINI_LIVE_MODEL=${{ secrets.GEMINI_LIVE_MODEL }},GEMINI_FLASH_MODEL=${{ secrets.GEMINI_FLASH_MODEL }},GCS_BUCKET_NAME=${{ secrets.GCS_BUCKET_NAME }},GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }},ALLOWED_ORIGINS=${{ secrets.ALLOWED_ORIGINS }}" \
-            --set-env-vars "MONGODB_URI=${{ secrets.MONGODB_URI }},TWILIO_ACCOUNT_SID=${{ secrets.TWILIO_ACCOUNT_SID }},TWILIO_AUTH_TOKEN=${{ secrets.TWILIO_AUTH_TOKEN }},TWILIO_WHATSAPP_FROM=${{ secrets.TWILIO_WHATSAPP_FROM }},TWILIO_PHONE_FROM=${{ secrets.TWILIO_PHONE_FROM }},DEVICE_API_KEY_HASH=${{ secrets.DEVICE_API_KEY_HASH }}" \
-            --set-env-vars "EHRBASE_URL=${{ secrets.EHRBASE_URL }},EHRBASE_USERNAME=${{ secrets.EHRBASE_USERNAME }},EHRBASE_PASSWORD=${{ secrets.EHRBASE_PASSWORD }}"
+            --update-env-vars "GCP_PROJECT=${GCP_PROJECT}" \
+            --update-env-vars "GCP_LIVE_LOCATION=us-central1" \
+            --update-env-vars "GEMINI_LIVE_MODEL=${GEMINI_LIVE_MODEL}" \
+            --update-env-vars "GEMINI_FLASH_MODEL=${GEMINI_FLASH_MODEL}" \
+            --update-env-vars "GCS_BUCKET_NAME=${GCS_BUCKET_NAME}" \
+            --update-env-vars "GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}" \
+            --update-env-vars "ALLOWED_ORIGINS=${ALLOWED_ORIGINS}" \
+            --update-env-vars "MONGODB_URI=${MONGODB_URI}" \
+            --update-env-vars "TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID}" \
+            --update-env-vars "TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN}" \
+            --update-env-vars "TWILIO_WHATSAPP_FROM=${TWILIO_WHATSAPP_FROM}" \
+            --update-env-vars "TWILIO_PHONE_FROM=${TWILIO_PHONE_FROM}" \
+            --update-env-vars "DEVICE_API_KEY_HASH=${DEVICE_API_KEY_HASH}" \
+            --update-env-vars "EHRBASE_URL=${EHRBASE_URL}" \
+            --update-env-vars "EHRBASE_USERNAME=${EHRBASE_USERNAME}" \
+            --update-env-vars "EHRBASE_PASSWORD=${EHRBASE_PASSWORD}"
