@@ -18,12 +18,16 @@ MODEL_FILES = [
     "models/start_session.onnx",
     "models/capture_photo.onnx",
     "models/end_session.onnx",
+    "models/new_question.onnx",
+    "models/end_question.onnx",
 ]
 
 EVENT_MAP = {
-    "start_session": "start",
-    "capture_photo": "capture",
-    "end_session":   "end",
+    "start_session": "start",          # "Minerva New Session"
+    "capture_photo": "capture",        # "Minerva, Capture Photo"
+    "end_session":   "end",            # "Minerva End Session"
+    "new_question":  "new_question",   # "Minerva New Question"
+    "end_question":  "end_question",   # "Minerva End Question"
 }
 
 SUPPRESSION_SECONDS = 3.0  # ignore wake words for this long after any detection
