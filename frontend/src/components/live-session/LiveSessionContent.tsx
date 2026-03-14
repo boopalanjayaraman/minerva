@@ -26,7 +26,7 @@ export default function LiveSessionContent() {
 
   const cameraRef = useRef<HTMLVideoElement>(null)
   const { isReady: cameraReady } = useCameraStream(cameraRef)
-  const { enqueue: playAudio } = useAudioPlayback()
+  const { enqueue: playAudio, flush: flushAudio } = useAudioPlayback()
   const { sendBinary, sendText, lastBinaryMessage, lastTextMessage } = useWebSocket(wsUrl)
 
   const addTranscript = useCallback((role: 'user' | 'assistant', content: string) => {
@@ -35,11 +35,15 @@ export default function LiveSessionContent() {
 
   // Play incoming audio from Gemini
   useEffect(() => { if (lastBinaryMessage) playAudio(lastBinaryMessage) }, [lastBinaryMessage])
-  // Append incoming text to transcript
+  // Handle incoming text/control messages
   useEffect(() => {
     if (lastTextMessage) {
       try {
         const msg = JSON.parse(lastTextMessage)
+        if (msg.type === 'interrupted') {
+          flushAudio()
+          return
+        }
         if (msg.text) addTranscript(msg.role || 'assistant', msg.text)
       } catch {
         addTranscript('assistant', lastTextMessage)

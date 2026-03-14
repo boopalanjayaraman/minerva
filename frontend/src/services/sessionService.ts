@@ -10,7 +10,7 @@ export const sessionService = {
     const { data } = await api.post(`/api/sessions/${sessionId}/end`)
     return data
   },
-  async getSessions(params?: { status?: string; limit?: number; skip?: number }): Promise<{ items: Session[]; total: number }> {
+  async getSessions(params?: { status?: string; limit?: number; skip?: number }): Promise<{ items: Session[]; total: number; active: number; completed: number; total_photos: number }> {
     const { data } = await api.get('/api/sessions', { params })
     return data
   },

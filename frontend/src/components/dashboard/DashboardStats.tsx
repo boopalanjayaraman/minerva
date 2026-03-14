@@ -1,16 +1,12 @@
 import { Card, CardContent } from '@/components/ui/card'
 import SafeIcon from '@/components/common/SafeIcon'
-import type { Session } from '@/types/session'
-interface Props { sessions: Session[]; totalCount: number }
-export default function DashboardStats({ sessions, totalCount }: Props) {
-  const active = sessions.filter(s => s.status === 'active').length
-  const completed = sessions.filter(s => s.status === 'completed').length
-  const photos = sessions.reduce((a, s) => a + (s.attachment_count ?? s.attachments?.length ?? 0), 0)
+interface Props { totalCount: number; activeCount: number; completedCount: number; totalPhotos: number }
+export default function DashboardStats({ totalCount, activeCount, completedCount, totalPhotos }: Props) {
   const stats = [
     { label: 'Total Sessions', value: totalCount, icon: 'Folder', color: 'text-primary', bgColor: 'bg-primary/10' },
-    { label: 'Active Now', value: active, icon: 'Activity', color: 'text-success', bgColor: 'bg-success/10' },
-    { label: 'Completed', value: completed, icon: 'CheckCircle2', color: 'text-muted-foreground', bgColor: 'bg-muted' },
-    { label: 'Total Photos', value: photos, icon: 'Camera', color: 'text-blue-500', bgColor: 'bg-blue-500/10' },
+    { label: 'Active Now', value: activeCount, icon: 'Activity', color: 'text-success', bgColor: 'bg-success/10' },
+    { label: 'Completed', value: completedCount, icon: 'CheckCircle2', color: 'text-muted-foreground', bgColor: 'bg-muted' },
+    { label: 'Total Photos', value: totalPhotos, icon: 'Camera', color: 'text-blue-500', bgColor: 'bg-blue-500/10' },
   ]
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">

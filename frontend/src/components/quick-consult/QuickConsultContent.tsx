@@ -26,7 +26,7 @@ export default function QuickConsultContent() {
 
   const cameraRef = useRef<HTMLVideoElement>(null)
   const { isReady: cameraReady } = useCameraStream(cameraRef)
-  const { enqueue: playAudio } = useAudioPlayback()
+  const { enqueue: playAudio, flush: flushAudio } = useAudioPlayback()
   const { sendBinary, lastBinaryMessage, lastTextMessage } = useWebSocket(wsUrl)
 
   const addTranscript = useCallback((role: 'user' | 'assistant', content: string) => {
@@ -38,6 +38,10 @@ export default function QuickConsultContent() {
     if (lastTextMessage) {
       try {
         const msg = JSON.parse(lastTextMessage)
+        if (msg.type === 'interrupted') {
+          flushAudio()
+          return
+        }
         if (msg.text) addTranscript(msg.role || 'assistant', msg.text)
       } catch {
         addTranscript('assistant', lastTextMessage)

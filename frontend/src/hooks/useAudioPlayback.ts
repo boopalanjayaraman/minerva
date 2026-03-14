@@ -6,7 +6,7 @@ const GEMINI_SAMPLE_RATE = 24000
 export function useAudioPlayback() {
   const ctxRef = useRef<AudioContext | null>(null)
   const nextStartRef = useRef(0)   // schedule audio back-to-back without gaps
-  const speakingUntilRef = useRef(0) // AudioContext time until which Gemini is considered speaking
+  const sourcesRef = useRef<AudioBufferSourceNode[]>([])  // track scheduled sources for flushing
 
   const getCtx = () => {
     if (!ctxRef.current || ctxRef.current.state === 'closed') {
@@ -36,16 +36,22 @@ export function useAudioPlayback() {
     const startAt = Math.max(ctx.currentTime, nextStartRef.current)
     source.start(startAt)
     nextStartRef.current = startAt + audioBuffer.duration
-    // Mark speaking until 300ms after the last scheduled chunk ends
-    speakingUntilRef.current = nextStartRef.current + 0.3
+
+    // Track source for potential flush
+    source.onended = () => {
+      sourcesRef.current = sourcesRef.current.filter(s => s !== source)
+    }
+    sourcesRef.current.push(source)
   }, [])
 
-  // Returns true while Gemini audio is playing (plus a 300ms tail for room acoustics)
-  const isPlaying = useCallback(() => {
-    const ctx = ctxRef.current
-    if (!ctx) return false
-    return ctx.currentTime < speakingUntilRef.current
+  // Immediately stop all scheduled/playing audio (called on interruption)
+  const flush = useCallback(() => {
+    for (const source of sourcesRef.current) {
+      try { source.stop() } catch { /* already stopped */ }
+    }
+    sourcesRef.current = []
+    nextStartRef.current = 0
   }, [])
 
-  return { enqueue, isPlaying }
+  return { enqueue, flush }
 }

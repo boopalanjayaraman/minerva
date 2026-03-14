@@ -144,6 +144,18 @@ async def list_sessions(
                 }},
             ],
             "total": [{"$count": "count"}],
+            "active": [
+                {"$match": {"status": "active"}},
+                {"$count": "count"},
+            ],
+            "completed": [
+                {"$match": {"status": "completed"}},
+                {"$count": "count"},
+            ],
+            "total_photos": [
+                {"$project": {"n": {"$size": {"$ifNull": ["$attachments", []]}}}},
+                {"$group": {"_id": None, "count": {"$sum": "$n"}}},
+            ],
         }},
     ]
 
@@ -151,6 +163,9 @@ async def list_sessions(
     facet = result[0] if result else {"items": [], "total": []}
     items = facet.get("items", [])
     total_count = facet["total"][0]["count"] if facet.get("total") else 0
+    active_count = facet["active"][0]["count"] if facet.get("active") else 0
+    completed_count = facet["completed"][0]["count"] if facet.get("completed") else 0
+    total_photos = facet["total_photos"][0]["count"] if facet.get("total_photos") else 0
 
     for item in items:
         _serialize(item)
@@ -163,7 +178,13 @@ async def list_sessions(
         object_type="dashboard",
     )
 
-    return {"items": items, "total": total_count}
+    return {
+        "items": items,
+        "total": total_count,
+        "active": active_count,
+        "completed": completed_count,
+        "total_photos": total_photos,
+    }
 
 
 @router.get("/{session_id}")

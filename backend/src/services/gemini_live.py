@@ -251,6 +251,14 @@ async def run_bridge(websocket, gemini_session, session_id: str) -> None:
 
         server_content = getattr(response, "server_content", None)
         if server_content:
+            # When Gemini detects user speech and stops generating, signal client to flush audio
+            if getattr(server_content, "interrupted", False):
+                logger.info("Gemini interrupted for session %s — signalling client to flush", session_id)
+                try:
+                    await websocket.send_text(json.dumps({"type": "interrupted"}))
+                except Exception:
+                    pass
+
             output_transcription = getattr(server_content, "output_transcription", None)
             if output_transcription:
                 text = getattr(output_transcription, "text", None)

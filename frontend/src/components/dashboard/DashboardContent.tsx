@@ -16,15 +16,17 @@ export default function DashboardContent() {
   const navigate = useNavigate()
   const [sessions, setSessions] = useState<Session[]>([])
   const [totalCount, setTotalCount] = useState(0)
+  const [stats, setStats] = useState({ active: 0, completed: 0, total_photos: 0 })
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     sessionService.getSessions({ limit: PAGE_SIZE, skip: 0 })
-      .then(({ items, total }) => {
+      .then(({ items, total, active, completed, total_photos }) => {
         setSessions(items)
         setTotalCount(total)
+        setStats({ active, completed, total_photos })
       })
       .catch(() => setError('Failed to load sessions'))
       .finally(() => setLoading(false))
@@ -63,7 +65,7 @@ export default function DashboardContent() {
           {[...Array(4)].map((_, i) => <Skeleton key={i} className="h-28" />)}
         </div>
       ) : (
-        <DashboardStats sessions={sessions} totalCount={totalCount} />
+        <DashboardStats totalCount={totalCount} activeCount={stats.active} completedCount={stats.completed} totalPhotos={stats.total_photos} />
       )}
 
       <div className="mb-4"><h2 className="text-xl font-semibold text-foreground">Recent Sessions</h2></div>
