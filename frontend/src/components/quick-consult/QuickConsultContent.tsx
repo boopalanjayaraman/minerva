@@ -46,7 +46,7 @@ export default function QuickConsultContent() {
   }, [lastTextMessage])
 
   const { start: startMic, stop: stopMic } = useMicStream({
-    onChunk: (pcm) => { if (!isPlaying()) sendBinary(pcm) },
+    onChunk: (pcm) => { sendBinary(pcm) },
   })
 
   const handleStart = async () => {
