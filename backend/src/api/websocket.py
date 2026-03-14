@@ -2,8 +2,11 @@ import logging
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from google.genai import types
+
 from src.db import mongo
 from src.services import gemini_live
+from src.services import knowledge_service
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +64,19 @@ async def websocket_endpoint(
             is_quick_consult=not is_clinical,
         ) as gemini_session:
             logger.info("Gemini Live session opened for %s", session_id)
+
+            # Inject reference material once at session start
+            try:
+                session_type = session.get("session_type", "clinical")
+                start_context = await knowledge_service.get_session_start_context(session_type)
+                if start_context:
+                    await gemini_session.send(
+                        input=types.LiveClientRealtimeInput(text=start_context)
+                    )
+                    logger.info("Injected session-start RAG context for %s (%s)", session_id, session_type)
+            except Exception as e:
+                logger.warning("Session-start RAG injection failed for %s: %s", session_id, e)
+
             await gemini_live.run_bridge(
                 websocket=websocket,
                 gemini_session=gemini_session,
@@ -77,7 +93,7 @@ async def websocket_endpoint(
     finally:
         if is_clinical:
             vr.stop(session_id)
-        gemini_live.cleanup_notification_tracker(session_id)
+        gemini_live.cleanup_session_state(session_id)
 
 
 async def _authenticate_ws(websocket: WebSocket, token: str | None, api_key: str | None) -> dict | None:

@@ -44,3 +44,7 @@ def contacts():
 
 def api_keys():
     return get_db().api_keys
+
+
+def knowledge_chunks():
+    return get_db().knowledge_chunks

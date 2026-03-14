@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 # Key = session_id, Value = dict of {phone_number: {"attempts": int, "succeeded": bool}}
 _notification_tracker: dict[str, dict[str, dict]] = {}
 
+
 # Live API requires a regional endpoint — use GCP_LIVE_LOCATION (us-central1), not the global one
 _client = genai.Client(vertexai=True, project=settings.GCP_PROJECT, location=settings.GCP_LIVE_LOCATION)
 
@@ -143,11 +144,11 @@ def open_live_session(system_prompt: str | None = None, is_quick_consult: bool =
         enable_affective_dialog=True,
         realtime_input_config=types.RealtimeInputConfig(
             automatic_activity_detection=types.AutomaticActivityDetection(disabled=False),
-            activity_handling=types.ActivityHandling.NO_INTERRUPTION,
+            activity_handling=types.ActivityHandling.START_OF_ACTIVITY_INTERRUPTS,
         ),
         speech_config=types.SpeechConfig(
             voice_config=types.VoiceConfig(
-                prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Puck")
+                prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Kore")
             ),
         ),
         context_window_compression=types.ContextWindowCompressionConfig(
@@ -337,6 +338,11 @@ def cleanup_notification_tracker(session_id: str) -> None:
     _notification_tracker.pop(session_id, None)
 
 
+def cleanup_session_state(session_id: str) -> None:
+    """Remove all per-session state (notifications) to prevent memory leaks."""
+    _notification_tracker.pop(session_id, None)
+
+
 def _check_notification_limit(session_id: str, phone_number: str) -> tuple[bool, str]:
     """Check if a notification to this phone in this session should be blocked.
 
@@ -424,6 +430,7 @@ async def _run_notification_agent(
     except Exception as e:
         logger.error("Notification agent failed: %s", e)
         return {"success": False, "error": str(e)}
+
 
 
 async def _append_turn(session_id: str, role: str, content: str, turn_type: str) -> None:

@@ -76,7 +76,8 @@ sudo apt install -y \
 ## Step 4 — Enable the Pi Camera
 
 > **Bookworm (Python 3.11+):** The camera option was removed from `raspi-config` because
-> `libcamera` is enabled by default. Skip straight to the verify step below.
+> the camera stack is enabled by default. Skip straight to the verify step below.
+> Note: On Bookworm, `libcamera-*` commands have been renamed to `rpicam-*`.
 
 **Bullseye only** (older OS):
 ```bash
@@ -87,8 +88,8 @@ ssh pi@<pi-ip-address>
 
 Verify camera works:
 ```bash
-libcamera-hello --timeout 2000
-# Should show a brief camera preview without errors
+rpicam-hello --timeout 2000 --nopreview
+# Should complete without errors on a headless (Lite) system
 ```
 
 If the camera is not detected, check:

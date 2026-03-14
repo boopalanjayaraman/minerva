@@ -92,7 +92,7 @@ minerva/
 
 ## AI Agents
 
-Minerva uses five specialized AI agents, each handling a distinct part of the clinical workflow:
+Minerva uses six specialized AI agents, each handling a distinct part of the clinical workflow:
 
 ### 1. Live Clinical Agent (Emergency Observation)
 - **Type**: Real-time, multimodal voice + video interaction
@@ -129,7 +129,19 @@ Minerva uses five specialized AI agents, each handling a distinct part of the cl
 - **Tools**: `create_ehr()`, `post_composition()`, `mark_sync_failed()`
 - **Retry**: 1 retry after 5s; manual re-trigger via `POST /api/sessions/{id}/sync`
 
-### 5. Quick Consult Agent
+### 5. Knowledge Agent (Agentic RAG)
+- **Built with**: Google Agent Development Kit (ADK)
+- **Model**: `gemini-2.5-flash`
+- **Integration**: MongoDB Atlas Vector Search
+- **Knowledge Base**: 5 WHO/emergency medicine PDFs (essential medicines for adults and children, emergency triage, childhood illness management) — vectorized and stored as 768-dimensional embeddings via `text-embedding-004`
+- **RAG Pattern**: Agentic RAG — instead of naively embedding raw transcript text, this agent reasons about clinical context and formulates proper search queries. For example, "3-year-old with fever and vomiting" becomes a targeted search for "pediatric dehydration assessment triage" against child-specific categories.
+- **Triggered**: Two phases:
+  - **Session start**: Injects baseline reference material (emergency triage basics) into the Live Agent's context
+  - **During session**: Monitors input transcriptions for clinical triggers (pediatric keywords, emergency terms, medication mentions) and dynamically retrieves relevant WHO guidelines, dosing tables, and triage protocols
+- **Debouncing**: 30-second cooldown between injections, max 5 dynamic injections per session, deduplication by chunk ID
+- **Tools**: `search_knowledge(query, category, limit)` — performs vector similarity search with optional category pre-filtering
+
+### 6. Quick Consult Agent
 - **Type**: Real-time, audio-only interaction
 - **Model**: `gemini-live-2.5-flash-native-audio` (Native Audio on Vertex AI)
 - **Inputs**: Live audio stream only (no video)
@@ -151,6 +163,7 @@ Minerva uses five specialized AI agents, each handling a distinct part of the cl
 | **Firebase Authentication** | Google OAuth 2.0 sign-in for the web frontend |
 | **Firebase Hosting** | Serves the React frontend as a static site |
 | **MongoDB Atlas** | Primary database for sessions, users, contacts, audit logs, API keys |
+| **MongoDB Atlas Vector Search** | Vector similarity search over embedded clinical knowledge base (Agentic RAG) |
 | **Twilio** | WhatsApp messaging, SMS, and voice calls for clinical notifications |
 | **EHRbase (OpenEHR Sandbox)** | Open-source OpenEHR clinical data repository sandbox for structured EHR record sync |
 | **GitHub Actions** | CI/CD pipelines for automated build and deployment |
@@ -210,6 +223,7 @@ Wake word models are trained using the OpenWakeWord Colab notebook with ~45 minu
 | AI (Real-time) | Gemini Live API — `gemini-live-2.5-flash-native-audio` (Vertex AI) |
 | AI (Agents) | Google Agent Development Kit (ADK), `gemini-2.5-flash` |
 | Database | MongoDB Atlas |
+| Vector Search | MongoDB Atlas Vector Search, `text-embedding-004` |
 | Storage | Google Cloud Storage |
 | EHR | EHRbase (OpenEHR Sandbox), Flat JSON compositions |
 | Notifications | Twilio (WhatsApp, SMS, Voice Call) |

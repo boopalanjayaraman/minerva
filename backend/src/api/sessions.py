@@ -119,25 +119,39 @@ async def list_sessions(
     if status:
         query["status"] = status
 
-    projection = {
-        "_id": 0,
-        "session_id": 1,
-        "session_type": 1,
-        "title": 1,
-        "status": 1,
-        "created_at": 1,
-        "ended_at": 1,
-        "ehr_sync_status": 1,
-        "source": 1,
-    }
-    cursor = (
-        mongo.sessions()
-        .find(query, projection)
-        .sort("created_at", -1)
-        .skip(skip)
-        .limit(limit)
-    )
-    items = await cursor.to_list(length=limit)
+    # Use aggregation to compute attachment_count without returning full arrays
+    pipeline = [
+        {"$match": query},
+        {"$sort": {"created_at": -1}},
+        {"$facet": {
+            "items": [
+                {"$skip": skip},
+                {"$limit": limit},
+                {"$addFields": {
+                    "attachment_count": {"$size": {"$ifNull": ["$attachments", []]}},
+                }},
+                {"$project": {
+                    "_id": 0,
+                    "session_id": 1,
+                    "session_type": 1,
+                    "title": 1,
+                    "status": 1,
+                    "created_at": 1,
+                    "ended_at": 1,
+                    "ehr_sync_status": 1,
+                    "source": 1,
+                    "attachment_count": 1,
+                }},
+            ],
+            "total": [{"$count": "count"}],
+        }},
+    ]
+
+    result = await mongo.sessions().aggregate(pipeline).to_list(1)
+    facet = result[0] if result else {"items": [], "total": []}
+    items = facet.get("items", [])
+    total_count = facet["total"][0]["count"] if facet.get("total") else 0
+
     for item in items:
         _serialize(item)
 
@@ -149,7 +163,7 @@ async def list_sessions(
         object_type="dashboard",
     )
 
-    return items
+    return {"items": items, "total": total_count}
 
 
 @router.get("/{session_id}")

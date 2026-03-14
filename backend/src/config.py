@@ -34,6 +34,13 @@ class Settings(BaseSettings):
     EHRBASE_USERNAME: str = ""
     EHRBASE_PASSWORD: str = ""
 
+    # RAG / Knowledge Base
+    EMBEDDING_MODEL: str = "text-embedding-004"
+    RAG_MAX_CHUNKS: int = 5
+    RAG_INJECTION_COOLDOWN_SECS: int = 30
+    RAG_MAX_DYNAMIC_INJECTIONS: int = 5
+    VECTOR_SEARCH_INDEX_NAME: str = "knowledge_vector_index"
+
     # CORS
     ALLOWED_ORIGINS: str = "http://localhost:3000"
 

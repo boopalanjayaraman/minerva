@@ -37,3 +37,7 @@ async def create_all_indexes() -> None:
 
     # api_keys
     await db.api_keys.create_index([("active", pymongo.ASCENDING)])
+
+    # knowledge_chunks (vector search index must be created via Atlas UI)
+    await db.knowledge_chunks.create_index([("category", pymongo.ASCENDING)])
+    await db.knowledge_chunks.create_index([("source_file", pymongo.ASCENDING)])
