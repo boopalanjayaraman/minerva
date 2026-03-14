@@ -41,11 +41,11 @@ export default function SessionCard({ session }: Props) {
             <p className="text-sm text-foreground line-clamp-2">{session.conversation[0]?.content || 'No transcript available'}</p>
           </div>
         )}
-        {(session.attachments?.length ?? 0) > 0 && (
+        {(photoCount => photoCount > 0 && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground pt-2 border-t border-border">
-            <SafeIcon name="Image" size={14} /><span>{session.attachments.length} photo{session.attachments.length !== 1 ? 's' : ''}</span>
+            <SafeIcon name="Image" size={14} /><span>{photoCount} photo{photoCount !== 1 ? 's' : ''}</span>
           </div>
-        )}
+        ))(session.attachment_count ?? session.attachments?.length ?? 0)}
         <Button variant="outline" size="sm" className="w-full mt-2" onClick={e => { e.stopPropagation(); go() }}>
           View Details <SafeIcon name="ArrowRight" size={14} className="ml-1" />
         </Button>

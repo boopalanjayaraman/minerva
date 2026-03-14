@@ -32,6 +32,7 @@ export interface Session {
   ended_at: string | null
   conversation: ConversationTurn[]
   attachments: Attachment[]
+  attachment_count?: number
   summary: SessionSummary | null
   quick_summary?: string | null
   quick_summary_generated_at?: string | null
