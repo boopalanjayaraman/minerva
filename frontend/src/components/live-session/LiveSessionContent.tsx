@@ -48,7 +48,7 @@ export default function LiveSessionContent() {
   }, [lastTextMessage])
 
   const { start: startMic, stop: stopMic } = useMicStream({
-    onChunk: (pcm) => { if (!isPlaying()) sendBinary(pcm) },
+    onChunk: (pcm) => { sendBinary(pcm) },
   })
 
   // Stream camera frames to Gemini Live at ~1 fps while recording
