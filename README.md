@@ -98,7 +98,7 @@ Minerva uses five specialized AI agents, each handling a distinct part of the cl
 - **Type**: Real-time, multimodal voice + video interaction
 - **Model**: `gemini-live-2.5-flash-native-audio` (Native Audio on Vertex AI)
 - **Inputs**: Live audio stream (microphone), live video frames (camera), photo captures
-- **Behavior**: Listens silently during patient encounters. Responds only when directly addressed ("Minerva, thoughts?") with concise clinical assessments (under 8 words). Proactively alerts only for safety-critical findings — deteriorating vitals, dangerous drug interactions, missed life-threatening diagnoses. Uses Proactive Audio to distinguish clinician-to-patient speech from clinician-to-Minerva speech, preventing unwanted interruptions.
+- **Behavior**: Minimal speaking, fast-paced acknowledgement persona. Stays silent by default — listens and watches without interrupting. When addressed, responds in under 8 words with clinical shorthand ("Sats dropping." / "? PE — Wells 5."). No detailed explanations unless explicitly asked. Interruption-friendly — can be cut off mid-response without breaking flow. Proactively alerts only for safety-critical findings (deteriorating vitals, dangerous drug interactions, missed life-threatening diagnoses). Can handle notifications and tool calling mid-session based on urgency — triggering WhatsApp, SMS, or voice calls to specialists via natural speech. Uses Proactive Audio to distinguish clinician-to-patient speech from clinician-to-Minerva speech, preventing unwanted interruptions.
 - **Clinical Knowledge**: Emergency medicine, internal medicine, critical care, scoring systems (GCS, qSOFA, CURB-65, Wells, HEART, NIHSS), pharmacology, drug interactions, evidence-based guidelines (NICE, AHA/ACC, ACLS, ATLS)
 
 ### 2. Analyzer / Summarizer Agent
@@ -123,9 +123,9 @@ Minerva uses five specialized AI agents, each handling a distinct part of the cl
 ### 4. EHR Integration Agent
 - **Built with**: Google Agent Development Kit (ADK)
 - **Model**: `gemini-2.5-flash`
-- **Integration**: EHRbase (OpenEHR Sandbox)
+- **Integration**: EHRbase OpenEHR Sandbox
 - **Triggered**: Automatically after session ends (fire-and-forget background task)
-- **Behavior**: Receives the full session data, reasons about field mapping (stored as `ehr_agent_reasoning` for transparency), creates an EHR record and posts a composition using the `minerva_encounter` template (OBSERVATION.story + EVALUATION.clinical_synopsis)
+- **Behavior**: Receives the full session data, reasons about field mapping (stored as `ehr_agent_reasoning` for transparency), creates an EHR record and posts a composition to the EHRbase sandbox using the `minerva_encounter` template (OBSERVATION.story + EVALUATION.clinical_synopsis)
 - **Tools**: `create_ehr()`, `post_composition()`, `mark_sync_failed()`
 - **Retry**: 1 retry after 5s; manual re-trigger via `POST /api/sessions/{id}/sync`
 
@@ -152,7 +152,7 @@ Minerva uses five specialized AI agents, each handling a distinct part of the cl
 | **Firebase Hosting** | Serves the React frontend as a static site |
 | **MongoDB Atlas** | Primary database for sessions, users, contacts, audit logs, API keys |
 | **Twilio** | WhatsApp messaging, SMS, and voice calls for clinical notifications |
-| **EHRbase (OpenEHR Sandbox)** | Open-source clinical data repository for structured EHR record sync |
+| **EHRbase (OpenEHR Sandbox)** | Open-source OpenEHR clinical data repository sandbox for structured EHR record sync |
 | **GitHub Actions** | CI/CD pipelines for automated build and deployment |
 
 ---
