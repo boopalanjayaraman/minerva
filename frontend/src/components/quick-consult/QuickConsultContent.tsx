@@ -26,7 +26,7 @@ export default function QuickConsultContent() {
 
   const cameraRef = useRef<HTMLVideoElement>(null)
   const { isReady: cameraReady } = useCameraStream(cameraRef)
-  const { enqueue: playAudio, isPlaying } = useAudioPlayback()
+  const { enqueue: playAudio } = useAudioPlayback()
   const { sendBinary, lastBinaryMessage, lastTextMessage } = useWebSocket(wsUrl)
 
   const addTranscript = useCallback((role: 'user' | 'assistant', content: string) => {
