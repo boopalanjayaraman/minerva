@@ -375,6 +375,13 @@ source .venv/bin/activate
 python main.py
 ```
 
+> **Every-time commands:** Each time you SSH into the Pi to run/test the hardware client, run these three commands:
+> ```bash
+> cd ~/minerva/hardware
+> source .venv/bin/activate
+> python main.py
+> ```
+
 ### Device modes
 
 The hardware client supports two modes, controlled by `WAKE_WORD_BASED` in `main.py`:
