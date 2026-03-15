@@ -98,6 +98,86 @@ If the camera is not detected, check:
 
 ---
 
+## Step 4b — Set up Bluetooth audio (microphone and/or speaker)
+
+If using Bluetooth audio devices instead of (or in addition to) USB:
+
+### Install Bluetooth packages
+
+```bash
+sudo apt install -y bluez pulseaudio pulseaudio-module-bluetooth
+```
+
+### Enable and start Bluetooth service
+
+```bash
+sudo systemctl enable bluetooth
+sudo systemctl start bluetooth
+
+# Verify Bluetooth is running
+sudo systemctl status bluetooth
+```
+
+### Pair a Bluetooth device
+
+```bash
+bluetoothctl
+```
+
+Inside the `bluetoothctl` interactive shell:
+
+```
+power on
+agent on
+default-agent
+scan on
+```
+
+Wait until your Bluetooth mic/speaker appears in the scan list (e.g. `[NEW] Device AA:BB:CC:DD:EE:FF MyBluetoothMic`), then:
+
+```
+pair AA:BB:CC:DD:EE:FF
+trust AA:BB:CC:DD:EE:FF
+connect AA:BB:CC:DD:EE:FF
+scan off
+exit
+```
+
+> Replace `AA:BB:CC:DD:EE:FF` with your device's actual MAC address shown in the scan output.
+
+### Set Bluetooth audio as default (PulseAudio)
+
+```bash
+# List audio sinks (speakers) and sources (microphones)
+pactl list short sinks
+pactl list short sources
+
+# Set your Bluetooth device as default
+pactl set-default-sink <bluetooth-sink-name>
+pactl set-default-source <bluetooth-source-name>
+```
+
+### Auto-reconnect on boot
+
+Trusted devices reconnect automatically after pairing. To ensure PulseAudio starts on boot:
+
+```bash
+systemctl --user enable pulseaudio
+systemctl --user start pulseaudio
+```
+
+### Verify Bluetooth audio
+
+```bash
+# Test microphone (records 5 seconds via Bluetooth mic)
+arecord -d 5 -r 16000 -c 1 -f S16_LE /tmp/bt_test.wav
+
+# Play back via Bluetooth speaker
+aplay /tmp/bt_test.wav
+```
+
+---
+
 ## Step 5 — Get the code and set up the hardware client
 
 ### Option A — Clone from Git

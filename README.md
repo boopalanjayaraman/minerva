@@ -426,6 +426,20 @@ See [GITHUB_ACTIONS_DEPLOYMENT.md](GITHUB_ACTIONS_DEPLOYMENT.md) for GitHub secr
 
 ---
 
+## Why a Wearable Device?
+
+A phone is not practical during an emergency. This is a design decision grounded in real observations from emergency floors and frontline clinics.
+
+- **Hands are occupied.** Emergency staff are performing CPR, holding gauze on a wound, stabilizing a patient, inserting IVs. They cannot pick up a phone, hold it in position, unlock it, or type a single word. Every second spent interacting with a screen is a second not spent on the patient.
+- **Typing is too slow.** Even voice-to-text on a phone requires holding the device, tapping a mic button, and visually confirming the transcription. In a fast-moving clinical setting with multiple patients, this overhead compounds into minutes of lost time per encounter.
+- **Positioning a phone is impractical.** For the camera to capture clinical observations (wounds, rashes, vitals monitors), a phone must be held steady at the right angle. This requires a free hand and deliberate effort — both unavailable during active patient care.
+- **Context switching breaks clinical flow.** Switching attention between a patient and a phone screen disrupts the clinician's focus. Studies show that interruptions during clinical tasks increase error rates. A voice-controlled wearable eliminates this context switch entirely.
+- **A wearable device changes the interaction model.** With Minerva mounted on spectacles, the clinician speaks naturally — observations, commands, and AI queries are all voice-driven. The camera captures what the clinician sees without any manual intervention. Documentation happens passively as a byproduct of doing clinical work, not as a separate task.
+
+The web interface exists as a complementary access point — not a replacement. Clinicians can review sessions, view SOAP notes, and manage records from their phone or desktop when they are not in an active encounter. The device handles the high-pressure, hands-busy moments; the web app handles everything else. This is a holistic solution designed from observations and insights gathered from the clinical floor.
+
+---
+
 ## License
 
 This project was built for a hackathon demonstration. Not intended for production clinical use without proper regulatory compliance (HIPAA, medical device regulations).
