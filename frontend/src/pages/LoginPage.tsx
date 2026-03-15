@@ -66,15 +66,7 @@ export default function LoginPage() {
 
             {error && <div className="p-3 rounded-md bg-destructive/10 border border-destructive/20"><p className="text-sm text-destructive">{error}</p></div>}
 
-            <div className="relative">
-              <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-border" /></div>
-              <div className="relative flex justify-center text-xs uppercase"><span className="px-2 bg-background/95 text-muted-foreground">Or continue as</span></div>
-            </div>
-
-            <Button onClick={handleDemo} disabled={isLoading} size="lg" variant="secondary" className="w-full gap-2">
-              <SafeIcon name="User" size={18} />Demo Clinician
-            </Button>
-            <p className="text-xs text-muted-foreground text-center">Demo credentials: dr_smith@hospital.org</p>
+            {/* Demo clinician login hidden for production */}
           </div>
 
           {/* Footer */}
