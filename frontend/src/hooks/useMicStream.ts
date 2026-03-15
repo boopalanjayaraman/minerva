@@ -24,7 +24,7 @@ export function useMicStream({ onChunk }: UseMicStreamOptions) {
     const ctx = new AudioContext({ sampleRate: 16000 })
     contextRef.current = ctx
     const source = ctx.createMediaStreamSource(stream)
-    const processor = ctx.createScriptProcessor(4096, 1, 1)
+    const processor = ctx.createScriptProcessor(1024, 1, 1)
     processorRef.current = processor
 
     processor.onaudioprocess = (e) => {
