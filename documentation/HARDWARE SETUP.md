@@ -506,6 +506,30 @@ Pi Zero W
 
 Skip Step 4b (Bluetooth setup) entirely if using wired audio.
 
+After connecting, configure ALSA to use the USB audio device directly (bypasses PulseAudio):
+
+```bash
+# Check your device card numbers
+arecord -l   # find USB mic card number
+aplay -l     # find USB speaker card number
+
+# Create ALSA config (adjust card numbers if different from 0)
+cat > ~/.asoundrc << 'EOF'
+pcm.!default {
+    type asym
+    playback.pcm "plughw:0,0"
+    capture.pcm "plughw:0,0"
+}
+ctl.!default {
+    type hw
+    card 0
+}
+EOF
+```
+
+> If your mic and speaker are on different cards, use the appropriate card number for each
+> (e.g. `capture.pcm "plughw:0,0"` and `playback.pcm "plughw:1,0"`).
+
 ### 4. Reduce camera resolution and framerate
 
 Add these to your `~/minerva/hardware/.env`:
