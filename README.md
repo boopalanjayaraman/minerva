@@ -10,7 +10,14 @@ A hands-free, voice-driven AI co-pilot for healthcare frontline workers and emer
 
 In emergency departments, the journey from patient observation to a completed EHR record takes **22-45 minutes on average** — spanning observation, manual documentation, navigating EHR systems, coordinating with specialists, and follow-up notes. Every minute spent on paperwork is a minute not spent on the next patient. During peak hours, this documentation burden creates bottlenecks that directly impact patient throughput and outcomes.
 
-Minerva reduces this to **under 3 minutes** — a **20x improvement** — by simultaneously documenting the encounter, validating clinical findings, providing real-time recommendations, handling specialist notifications, and syncing structured records to the EHR, all while the clinician focuses entirely on the patient.
+Breaking this down:
+
+- **Initial triage** (arrival to assessment): ~1.76 minutes mean, majority triaged under 10 minutes — triage itself is fast
+- **Vital signs documentation**: 3-7 minutes
+- **EHR documentation**: 11-16 minutes overall
+- **Coordination, ordering investigations, and clerking**: 15-55 minutes depending on interactions and interruptions
+
+Minerva acts as a AI Copilot present from triage onwards — listening, watching, and documenting in real time while also providing clinical knowledge support (triage protocols, drug references, scoring systems). It reduces the entire process to **under 3 minutes** (a **20-25x improvement**) by simultaneously capturing observations, validating clinical findings, providing real-time recommendations, handling specialist notifications, and syncing structured records to the EHR, all while the clinician focuses entirely on the patient.
 
 ### Healthcare Frontline Workers
 
