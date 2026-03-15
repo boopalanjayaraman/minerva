@@ -55,6 +55,7 @@ jobs:
             --platform managed \
             --allow-unauthenticated \
             --port 8080 \
+            --memory 1Gi \
             --min-instances 1 \
             --update-env-vars "GCP_PROJECT=${GCP_PROJECT}" \
             --update-env-vars "GCP_LIVE_LOCATION=us-central1" \

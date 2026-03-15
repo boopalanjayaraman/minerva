@@ -1,36 +1,37 @@
 import asyncio
+import os
 import signal
 from typing import Optional
 
 from session_manager import SessionManager
-from wake_word_detector import WakeWordDetector
 from mic_reader import MicReader
 from audio_streamer import AudioStreamer
 from audio_player import AudioPlayer
 from camera_capture import capture_and_upload
 from video_streamer import run_video_capture
 
+# PROTOTYPE SETTING: Set to True to enable wake word detection (requires
+# openwakeword + onnxruntime, which need a Pi Zero 2W or better with 64-bit OS).
+# When False, the device starts a clinical session automatically on power-up
+# and streams until shutdown — no wake words needed.
+WAKE_WORD_BASED = False
+
 
 async def main() -> None:
     loop = asyncio.get_running_loop()
 
     # Shared queues
-    wake_event_queue: asyncio.Queue = asyncio.Queue()
     mic_audio_queue: asyncio.Queue  = asyncio.Queue(maxsize=100)
     playback_queue: asyncio.Queue   = asyncio.Queue(maxsize=100)
 
     # Components
     session_mgr = SessionManager()
-    detector    = WakeWordDetector(wake_event_queue, loop)
     mic         = MicReader(mic_audio_queue, loop, session_mgr)
     player      = AudioPlayer(playback_queue, loop)
 
     # Start background threads
-    detector.start()
     mic.start()
     player.start()
-
-    print("[minerva] Ready. Listening for wake words...")
 
     streamer: Optional[AudioStreamer] = None
     streamer_task: Optional[asyncio.Task] = None
@@ -48,7 +49,6 @@ async def main() -> None:
         """Shared cleanup: stop video, streamer, end session."""
         nonlocal streamer, streamer_task, video_stop_event, video_task
 
-        # Stop video capture if running
         if video_stop_event:
             video_stop_event.set()
         if video_task:
@@ -57,7 +57,6 @@ async def main() -> None:
             except asyncio.CancelledError:
                 pass
 
-        # Stop audio streamer
         if streamer:
             await streamer.close()
         if streamer_task:
@@ -74,9 +73,7 @@ async def main() -> None:
         video_stop_event = None
         video_task = None
 
-    # ── Event handlers ─────────────────────────────────────────────────
-
-    async def handle_start() -> None:
+    async def _start_clinical_session() -> None:
         """Start a clinical session with audio + video streaming."""
         nonlocal streamer, streamer_task, video_stop_event, video_task
         if session_mgr.is_active():
@@ -86,7 +83,6 @@ async def main() -> None:
             return
         _flush_mic_queue()
 
-        # Video capture → queue → WebSocket
         video_frame_queue: asyncio.Queue = asyncio.Queue(maxsize=30)
         video_stop_event = asyncio.Event()
         video_task = asyncio.create_task(
@@ -99,68 +95,83 @@ async def main() -> None:
         )
         streamer_task = asyncio.create_task(streamer.run())
 
-    async def handle_new_question() -> None:
-        """Start a quick consult session — audio only, no video."""
-        nonlocal streamer, streamer_task
-        if session_mgr.is_active():
-            return
-        session_id = await session_mgr.start_session(session_type="quick_consult")
-        if not session_id:
-            return
-        _flush_mic_queue()
-
-        streamer = AudioStreamer(session_id, mic_audio_queue, playback_queue)
-        streamer_task = asyncio.create_task(streamer.run())
-
-    async def handle_capture() -> None:
-        """Capture photo — clinical sessions only."""
-        if not session_mgr.is_active() or not session_mgr.is_clinical():
-            return
-        asyncio.create_task(capture_and_upload(session_mgr.get_session_id()))
-
-    async def handle_end() -> None:
-        """End a clinical session."""
-        if not session_mgr.is_active() or not session_mgr.is_clinical():
-            return
-        await _teardown_session()
-
-    async def handle_end_question() -> None:
-        """End a quick consult session."""
-        if not session_mgr.is_active() or not session_mgr.is_quick_consult():
-            return
-        await _teardown_session()
-
     # ── Graceful shutdown ──────────────────────────────────────────────
 
     shutdown = asyncio.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, shutdown.set)
 
-    # ── Main event dispatch loop ───────────────────────────────────────
+    # ── Mode: always-on (prototype) ──────────────────────────────────
 
-    event_handlers = {
-        "start":        handle_start,
-        "capture":      handle_capture,
-        "end":          handle_end,
-        "new_question": handle_new_question,
-        "end_question": handle_end_question,
-    }
+    if not WAKE_WORD_BASED:
+        print("[minerva] Always-on mode — starting clinical session automatically...")
+        await _start_clinical_session()
+        print("[minerva] Session active. Listening and streaming. Press Ctrl+C to stop.")
 
-    while not shutdown.is_set():
-        try:
-            event = await asyncio.wait_for(wake_event_queue.get(), timeout=0.5)
-            handler = event_handlers.get(event)
-            if handler:
-                await handler()
-        except asyncio.TimeoutError:
-            continue
+        # Just wait for shutdown signal
+        await shutdown.wait()
+
+    # ── Mode: wake word ──────────────────────────────────────────────
+
+    else:
+        from wake_word_detector import WakeWordDetector
+
+        wake_event_queue: asyncio.Queue = asyncio.Queue()
+        detector = WakeWordDetector(wake_event_queue, loop)
+        detector.start()
+
+        print("[minerva] Ready. Listening for wake words...")
+
+        async def handle_new_question() -> None:
+            nonlocal streamer, streamer_task
+            if session_mgr.is_active():
+                return
+            session_id = await session_mgr.start_session(session_type="quick_consult")
+            if not session_id:
+                return
+            _flush_mic_queue()
+            streamer = AudioStreamer(session_id, mic_audio_queue, playback_queue)
+            streamer_task = asyncio.create_task(streamer.run())
+
+        async def handle_capture() -> None:
+            if not session_mgr.is_active() or not session_mgr.is_clinical():
+                return
+            asyncio.create_task(capture_and_upload(session_mgr.get_session_id()))
+
+        async def handle_end() -> None:
+            if not session_mgr.is_active() or not session_mgr.is_clinical():
+                return
+            await _teardown_session()
+
+        async def handle_end_question() -> None:
+            if not session_mgr.is_active() or not session_mgr.is_quick_consult():
+                return
+            await _teardown_session()
+
+        event_handlers = {
+            "start":        _start_clinical_session,
+            "capture":      handle_capture,
+            "end":          handle_end,
+            "new_question": handle_new_question,
+            "end_question": handle_end_question,
+        }
+
+        while not shutdown.is_set():
+            try:
+                event = await asyncio.wait_for(wake_event_queue.get(), timeout=0.5)
+                handler = event_handlers.get(event)
+                if handler:
+                    await handler()
+            except asyncio.TimeoutError:
+                continue
+
+        detector.stop()
 
     # ── Clean shutdown ─────────────────────────────────────────────────
 
     print("[minerva] Shutting down...")
     if session_mgr.is_active():
         await _teardown_session()
-    detector.stop()
     mic.stop()
     player.stop()
     print("[minerva] Shutdown complete.")

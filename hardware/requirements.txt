@@ -1,10 +1,12 @@
 pyaudio>=0.2.14
 websockets>=12.0
 httpx>=0.27.0
-openwakeword>=0.6.0
 numpy>=1.26.0
 Pillow>=10.0.0
 python-dotenv>=1.0.0
-onnxruntime>=1.17.0
 # picamera2 is installed via apt on Raspberry Pi OS, not pip:
 #   sudo apt install python3-picamera2
+
+# Wake word mode (requires Pi Zero 2W or better with 64-bit OS):
+openwakeword>=0.6.0
+onnxruntime>=1.17.0

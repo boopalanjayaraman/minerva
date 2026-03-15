@@ -115,7 +115,11 @@ async def list_sessions(
     skip: int = Query(0, ge=0),
     user: dict = Depends(get_current_user),
 ):
-    query: dict = {"user_id": user["sub"], "status": {"$ne": "deleted"}}
+    # Show sessions owned by this user AND sessions created by the hardware device
+    query: dict = {
+        "user_id": {"$in": [user["sub"], "hardware"]},
+        "status": {"$ne": "deleted"},
+    }
     if status:
         query["status"] = status
 
@@ -198,7 +202,7 @@ async def get_session(
     )
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
-    if session["user_id"] != user["sub"]:
+    if session["user_id"] != user["sub"] and session["user_id"] != "hardware":
         raise HTTPException(status_code=403, detail="Forbidden")
 
     _serialize(session)
@@ -224,7 +228,7 @@ async def delete_session(
     session = await mongo.sessions().find_one({"session_id": session_id})
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
-    if session["user_id"] != user["sub"]:
+    if session["user_id"] != user["sub"] and session["user_id"] != "hardware":
         raise HTTPException(status_code=403, detail="Forbidden")
 
     await mongo.sessions().update_one(
@@ -244,7 +248,7 @@ async def retry_ehr_sync(
     session = await mongo.sessions().find_one({"session_id": session_id})
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
-    if session["user_id"] != user["sub"]:
+    if session["user_id"] != user["sub"] and session["user_id"] != "hardware":
         raise HTTPException(status_code=403, detail="Forbidden")
 
     await audit_service.write(

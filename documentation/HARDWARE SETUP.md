@@ -98,11 +98,11 @@ If the camera is not detected, check:
 
 ---
 
-## Step 4b — Set up Bluetooth audio (microphone and/or speaker)
+## Step 4b — Set up Bluetooth speaker + USB microphone
 
-If using Bluetooth audio devices instead of (or in addition to) USB:
+The recommended audio setup is **Bluetooth speaker** (for Gemini voice output) + **USB microphone** (for voice input). Most Bluetooth speakers don't support microphone input via A2DP, and the HFP profile (which enables mic) is unreliable on Raspberry Pi OS with PulseAudio.
 
-### Install Bluetooth packages
+### Install Bluetooth and audio packages
 
 ```bash
 sudo apt install -y bluez pulseaudio pulseaudio-module-bluetooth
@@ -118,7 +118,22 @@ sudo systemctl start bluetooth
 sudo systemctl status bluetooth
 ```
 
-### Pair a Bluetooth device
+### Pair a Bluetooth speaker
+
+First, ensure Bluetooth is not blocked by rfkill:
+
+```bash
+# Check if Bluetooth is blocked
+rfkill list
+
+# If "Soft blocked: yes", unblock it
+rfkill unblock bluetooth
+
+# Restart the service after unblocking
+sudo systemctl restart bluetooth
+```
+
+Then start pairing:
 
 ```bash
 bluetoothctl
@@ -133,7 +148,9 @@ default-agent
 scan on
 ```
 
-Wait until your Bluetooth mic/speaker appears in the scan list (e.g. `[NEW] Device AA:BB:CC:DD:EE:FF MyBluetoothMic`), then:
+> If `power on` fails with `org.bluez.Error.Failed`, run `rfkill unblock bluetooth` in a separate terminal and try again.
+
+Wait until your Bluetooth speaker appears in the scan list (e.g. `[NEW] Device AA:BB:CC:DD:EE:FF MySpeaker`), then:
 
 ```
 pair AA:BB:CC:DD:EE:FF
@@ -145,16 +162,45 @@ exit
 
 > Replace `AA:BB:CC:DD:EE:FF` with your device's actual MAC address shown in the scan output.
 
-### Set Bluetooth audio as default (PulseAudio)
+### Set Bluetooth speaker as default output
 
 ```bash
-# List audio sinks (speakers) and sources (microphones)
-pactl list short sinks
-pactl list short sources
+# If PulseAudio doesn't see the Bluetooth device, reload the module
+pactl unload-module module-bluetooth-discover
+pactl load-module module-bluetooth-discover
 
-# Set your Bluetooth device as default
+# List audio sinks (speakers)
+pactl list short sinks
+
+# Set your Bluetooth speaker as default (use the name from above, e.g. bluez_sink.AA_BB_CC_DD_EE_FF.a2dp_sink)
 pactl set-default-sink <bluetooth-sink-name>
-pactl set-default-source <bluetooth-source-name>
+```
+
+### Set up USB microphone
+
+Pi Zero 2W has only one micro-USB data port. Connect a **USB OTG adapter** (micro-USB male to USB-A female), then plug in the USB microphone.
+
+```
+Pi Zero 2W
+  └── micro-USB (data) ── USB OTG adapter ── USB microphone
+  └── micro-USB (PWR)  ── power supply
+```
+
+> If you need multiple USB devices (mic + keyboard etc.), use the OTG adapter with a USB hub.
+
+Verify the Pi detects the USB mic:
+
+```bash
+arecord -l
+```
+
+You should see output like:
+
+```
+**** List of CAPTURE Hardware Devices ****
+card 0: Device [USB PnP Sound Device], device 0: USB Audio [USB Audio]
+  Subdevices: 1/1
+  Subdevice #0: subdevice #0
 ```
 
 ### Auto-reconnect on boot
@@ -166,15 +212,30 @@ systemctl --user enable pulseaudio
 systemctl --user start pulseaudio
 ```
 
-### Verify Bluetooth audio
+### Verify audio (record via USB mic, play via Bluetooth speaker)
 
 ```bash
-# Test microphone (records 5 seconds via Bluetooth mic)
-arecord -d 5 -r 16000 -c 1 -f S16_LE /tmp/bt_test.wav
+# Record 5 seconds via USB mic (card 0)
+arecord -D plughw:0,0 -d 5 -r 16000 -c 1 -f S16_LE /tmp/test.wav
 
-# Play back via Bluetooth speaker
-aplay /tmp/bt_test.wav
+# Check the file was created
+ls -la /tmp/test.wav
+
+# Play back via Bluetooth speaker (routes through PulseAudio)
+paplay /tmp/test.wav
 ```
+
+> **Note:** If `paplay` produces no sound, the Bluetooth sink may have suspended.
+> Reload the PulseAudio Bluetooth module and retry:
+> ```bash
+> pactl unload-module module-bluetooth-discover
+> pactl load-module module-bluetooth-discover
+> paplay /tmp/test.wav
+> ```
+
+> **Warning:** Do not switch your Bluetooth device to the `handsfree_head_unit` (HFP) profile
+> via `pactl set-card-profile`. PulseAudio on Raspberry Pi OS lacks HFP backend support,
+> and switching to HFP will cause PulseAudio to drop the device entirely. Use a USB mic instead.
 
 ---
 
@@ -374,6 +435,10 @@ sudo systemctl restart minerva
 | Backend connection refused | Ensure backend is running; check `BACKEND_HTTP_URL` in `.env` |
 | Wake word never fires | Lower `WAKE_WORD_THRESHOLD` to `0.5` in `.env`; check mic is working |
 | `onnxruntime` install fails | Try `pip install onnxruntime-lite` for lower memory usage |
+| Bluetooth `power on` fails (`org.bluez.Error.Failed`) | Run `rfkill unblock bluetooth` then `sudo systemctl restart bluetooth` |
+| Bluetooth speaker paired but no sound | Run `pactl unload-module module-bluetooth-discover && pactl load-module module-bluetooth-discover` |
+| `pactl` says "No such entity" | Bluetooth device suspended; reload module (see above) or reconnect via `bluetoothctl` |
+| PulseAudio won't start (`Daemon startup failed`) | Run `pulseaudio --kill && rm -f /run/user/1000/pulse/pid && pulseaudio --start` |
 
 ---
 
@@ -382,8 +447,7 @@ sudo systemctl restart minerva
 ```
 Pi Zero 2W
   └── CSI port  ──────── Pi Camera Module v2 (ribbon cable)
-  └── micro-USB ──────── USB hub
-                            ├── USB microphone
-                            └── USB audio adapter ──── earphone/speaker
-  └── micro-USB (PWR) ── 5V/2A USB power bank
+  └── micro-USB (data) ── USB OTG adapter ── USB microphone
+  └── micro-USB (PWR)  ── 5V/2A USB power bank
+  └── Bluetooth ───────── Bluetooth speaker (A2DP)
 ```
