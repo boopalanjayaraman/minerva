@@ -23,6 +23,15 @@ export default function SessionCard({ session }: Props) {
                   <SafeIcon name="Zap" size={10} />Quick Consult
                 </span>
               )}
+              {session.source === 'hardware' ? (
+                <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+                  <SafeIcon name="Cpu" size={10} />Device
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">
+                  <SafeIcon name="Globe" size={10} />Web
+                </span>
+              )}
             </div>
             <CardTitle className="text-lg line-clamp-2">{session.title || 'Untitled Session'}</CardTitle>
           </div>

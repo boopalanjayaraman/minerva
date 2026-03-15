@@ -283,14 +283,19 @@ async def _run_summarise_and_sync(session_id: str) -> None:
     # --- clinical path ---
 
     # Step 1: render session recording (audio + frames → MP4) and upload to GCS
-    from src.services import video_recorder as vr
-    recording_url = await vr.render_and_upload(session_id)
-    if recording_url:
-        await mongo.sessions().update_one(
-            {"session_id": session_id},
-            {"$set": {"recording_url": recording_url}},
-        )
-        logger.info("Session recording uploaded for %s: %s", session_id, recording_url)
+    recording_url = None
+    try:
+        from src.services import video_recorder as vr
+        is_device = session.get("source") == "hardware"
+        recording_url = await vr.render_and_upload(session_id, lightweight=is_device)
+        if recording_url:
+            await mongo.sessions().update_one(
+                {"session_id": session_id},
+                {"$set": {"recording_url": recording_url}},
+            )
+            logger.info("Session recording uploaded for %s: %s", session_id, recording_url)
+    except Exception as e:
+        logger.warning("Video rendering failed for %s, continuing with SOAP generation: %s", session_id, e)
 
     # Step 2: generate SOAP summary with multimodal input (transcript + photos + video)
     summary_data = await analyzer.analyse(session, recording_url=recording_url)

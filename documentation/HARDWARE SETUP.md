@@ -375,24 +375,37 @@ source .venv/bin/activate
 python main.py
 ```
 
-Expected output:
+### Device modes
+
+The hardware client supports two modes, controlled by `WAKE_WORD_BASED` in `main.py`:
+
+**Always-on mode** (`WAKE_WORD_BASED = False`, default):
+```
+[minerva] Always-on mode — starting clinical session automatically...
+[minerva] Session active. Listening and streaming. Press Ctrl+C to stop.
+```
+The device starts a clinical session immediately on boot — no wake words needed.
+This is the recommended mode for Pi Zero W, which cannot run the wake word ML models.
+
+**Wake word mode** (`WAKE_WORD_BASED = True`):
 ```
 [wake]    Detector started — listening for wake words.
 [mic]     Reader started.
 [player]  Audio player started.
 [minerva] Ready. Listening for wake words...
 ```
+Requires `openwakeword` and `onnxruntime` (Pi Zero 2W or better with 64-bit OS).
 
-### Clinical Session (audio + video streaming)
 Say **"Minerva New Session"** → starts clinical session, streams audio + video to backend.
 Say **"Minerva Capture Photo"** → camera captures and uploads photo as attachment.
 Say **"Minerva End Session"** → ends session, Gemini generates SOAP note.
-
-### Quick Consult (audio only, no video)
 Say **"Minerva New Question"** → starts quick consult session, streams audio only.
 Say **"Minerva End Question"** → ends quick consult, generates brief summary.
 
-Press `Ctrl+C` to stop manually.
+Press `Ctrl+C` to stop and end the session.
+
+> **Note:** Sessions created from the hardware device appear in the web dashboard
+> with a **Device** badge to distinguish them from web-created sessions.
 
 ---
 

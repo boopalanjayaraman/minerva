@@ -26,6 +26,7 @@ export interface Session {
   patient_id?: number | null
   user_id: string
   user_email: string
+  source?: 'hardware' | 'web'
   status: 'active' | 'completed' | 'deleted'
   title: string | null
   created_at: string

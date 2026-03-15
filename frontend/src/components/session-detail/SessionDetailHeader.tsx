@@ -18,7 +18,18 @@ export default function SessionDetailHeader({ session }: Props) {
               )}
             </div>
           </div>
-          <SessionStatusBadge status={session.status} size="md" />
+          <div className="flex items-center gap-2">
+            {session.source === 'hardware' ? (
+              <span className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+                <SafeIcon name="Cpu" size={12} />Device
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">
+                <SafeIcon name="Globe" size={12} />Web
+              </span>
+            )}
+            <SessionStatusBadge status={session.status} size="md" />
+          </div>
         </div>
       </CardHeader>
       <CardContent>

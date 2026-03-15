@@ -447,12 +447,22 @@ Or use the convenience scripts from the project root:
 
 ### Using the Hardware Device
 
+The device supports two modes (set via `WAKE_WORD_BASED` in `hardware/main.py`):
+
+**Always-on mode** (default, for Pi Zero W):
+1. Power on the Pi Zero — a clinical session starts automatically.
+2. Speak naturally; the device streams audio + video to the backend.
+3. Press `Ctrl+C` (or power off) to end the session and generate the SOAP note.
+
+**Wake word mode** (requires Pi Zero 2W+ with 64-bit OS):
 1. Power on the Pi Zero with the device attached.
 2. Say **"Minerva New Session"** to start a clinical session (audio + video).
 3. Say **"Minerva Capture Photo"** to capture an image during the session.
 4. Say **"Minerva End Session"** to end and generate the summary.
 5. Say **"Minerva New Question"** for a quick audio-only consult.
 6. Say **"Minerva End Question"** to end the quick consult.
+
+Sessions created from the hardware device are tagged with a **Device** badge in the dashboard, while browser sessions show a **Web** badge.
 
 ---
 

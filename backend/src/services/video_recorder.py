@@ -50,11 +50,14 @@ def stop(session_id: str) -> None:
     logger.debug("Recording stopped for session %s — data retained for render", session_id)
 
 
-async def render_and_upload(session_id: str) -> Optional[str]:
+async def render_and_upload(session_id: str, lightweight: bool = False) -> Optional[str]:
     """
     Render accumulated audio+frames into an MP4, upload to GCS.
     Returns the public GCS URL or None on failure.
     Pops the recorder from the registry after rendering.
+
+    lightweight: when True, uses faster encoding (lower resolution, ultrafast preset)
+    for resource-constrained sources like hardware devices.
     """
     rec = _recorders.pop(session_id, None)
     if rec is None:
@@ -65,7 +68,7 @@ async def render_and_upload(session_id: str) -> Optional[str]:
         return None
 
     loop = asyncio.get_event_loop()
-    mp4_bytes = await loop.run_in_executor(None, _render_mp4, rec)
+    mp4_bytes = await loop.run_in_executor(None, _render_mp4, rec, lightweight)
     if not mp4_bytes:
         return None
 
@@ -73,7 +76,7 @@ async def render_and_upload(session_id: str) -> Optional[str]:
     return await upload_video(session_id, mp4_bytes)
 
 
-def _render_mp4(rec: "_SessionRecorder") -> Optional[bytes]:
+def _render_mp4(rec: "_SessionRecorder", lightweight: bool = False) -> Optional[bytes]:
     """Synchronous: write temp files → ffmpeg → return MP4 bytes."""
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = Path(tmpdir)
@@ -99,6 +102,11 @@ def _render_mp4(rec: "_SessionRecorder") -> Optional[bytes]:
             "-i", str(frames_dir / "frame_%06d.jpg"),
             "-i", str(audio_path),
             "-c:v", "libx264",
+        ]
+        if lightweight:
+            # Fast encoding for hardware device sessions (lower res, faster preset)
+            cmd += ["-preset", "ultrafast", "-crf", "28", "-vf", "scale=-2:720"]
+        cmd += [
             "-c:a", "aac",
             "-pix_fmt", "yuv420p",
             "-shortest",
