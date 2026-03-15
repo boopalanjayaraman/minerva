@@ -83,7 +83,7 @@ async def main() -> None:
             return
         _flush_mic_queue()
 
-        video_frame_queue: asyncio.Queue = asyncio.Queue(maxsize=30)
+        video_frame_queue: asyncio.Queue = asyncio.Queue(maxsize=5)
         video_stop_event = asyncio.Event()
         video_task = asyncio.create_task(
             run_video_capture(video_frame_queue, video_stop_event)

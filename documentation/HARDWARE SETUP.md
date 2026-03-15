@@ -455,12 +455,136 @@ sudo systemctl restart minerva
 
 ---
 
+## Pi Zero W Optimizations (armv6l / single-core)
+
+> These optimizations are specific to the **Pi Zero W** (original, not 2W). The Pi Zero W has a single-core ARMv6 CPU, 512 MB RAM, and no 64-bit support. If you are using a Pi Zero 2W or better, these steps are **not necessary** — the defaults will work fine.
+
+### 1. Add swap space
+
+The Pi Zero W has only 512 MB RAM. A swap file prevents out-of-memory kills during pip installs and session streaming.
+
+```bash
+sudo fallocate -l 1G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+
+# Make permanent
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+### 2. Use `--system-site-packages` for the venv
+
+Building numpy, scipy, etc. from source on armv6l will fail or take hours. Use apt-installed packages instead:
+
+```bash
+python3 -m venv --system-site-packages .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+This pulls in `numpy`, `picamera2`, and other heavy packages from the system rather than compiling them.
+
+### 3. Use wired audio instead of Bluetooth
+
+Bluetooth adds CPU overhead on single-core hardware. A USB audio adapter with wired speaker/earphone is more reliable and lighter on resources.
+
+```
+Pi Zero W
+  └── micro-USB (data) ── USB OTG adapter ── USB hub
+                                              ├── USB microphone
+                                              └── USB audio adapter ── wired speaker/earphone
+  └── micro-USB (PWR)  ── power supply
+```
+
+Skip Step 4b (Bluetooth setup) entirely if using wired audio.
+
+### 4. Reduce camera resolution and framerate
+
+Add these to your `~/minerva/hardware/.env`:
+
+```bash
+CAMERA_WIDTH=640
+CAMERA_HEIGHT=480
+CAMERA_JPEG_QUALITY=60
+VIDEO_STREAM_FPS=0.2
+```
+
+This captures one frame every 5 seconds at 640x480 with 60% JPEG quality — dramatically reducing CPU and memory usage. The code already handles sub-1 fps values and drops frames automatically when the CPU can't keep up.
+
+### 5. Disable unnecessary services
+
+```bash
+# Disable triggerhappy (keyboard shortcut daemon — useless headless)
+sudo systemctl disable --now triggerhappy
+
+# Disable Bluetooth if using wired audio
+sudo systemctl disable --now bluetooth
+sudo systemctl disable --now hciuart
+
+# Disable Avahi/mDNS if not needed
+sudo systemctl disable --now avahi-daemon
+```
+
+### 6. Disable WiFi power management
+
+WiFi power saving causes latency spikes and dropped WebSocket connections:
+
+```bash
+sudo iw wlan0 set power_save off
+
+# Make permanent — add to /etc/rc.local (before "exit 0"):
+sudo nano /etc/rc.local
+# Add: iw wlan0 set power_save off
+```
+
+### 7. Set CPU governor to performance
+
+Prevents the CPU from clocking down during audio/video processing:
+
+```bash
+echo performance | sudo tee /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
+
+# Make permanent
+sudo apt install -y cpufrequtils
+echo 'GOVERNOR="performance"' | sudo tee /etc/default/cpufrequtils
+sudo systemctl restart cpufrequtils
+```
+
+### 8. Reduce GPU memory split
+
+The Pi Zero W shares its 512 MB between CPU and GPU. Since Minerva runs headless, give more to the CPU:
+
+```bash
+# Add to /boot/firmware/config.txt (or /boot/config.txt on Bullseye)
+sudo nano /boot/firmware/config.txt
+# Add: gpu_mem=16
+sudo reboot
+```
+
+### 9. Always-on mode (required on Pi Zero W)
+
+The Pi Zero W cannot run `onnxruntime` (no armv6l wheels exist). Set `WAKE_WORD_BASED = False` in `main.py` (this is the default). The device starts a clinical session automatically on boot.
+
+---
+
 ## Hardware wiring summary
 
+**Pi Zero 2W (Bluetooth speaker):**
 ```
 Pi Zero 2W
   └── CSI port  ──────── Pi Camera Module v2 (ribbon cable)
   └── micro-USB (data) ── USB OTG adapter ── USB microphone
   └── micro-USB (PWR)  ── 5V/2A USB power bank
   └── Bluetooth ───────── Bluetooth speaker (A2DP)
+```
+
+**Pi Zero W (wired audio — recommended):**
+```
+Pi Zero W
+  └── CSI port  ──────── Pi Camera Module v2 (ribbon cable)
+  └── micro-USB (data) ── USB OTG adapter ── USB hub
+                                              ├── USB microphone
+                                              └── USB audio adapter ── wired speaker/earphone
+  └── micro-USB (PWR)  ── 5V/2A USB power bank
 ```

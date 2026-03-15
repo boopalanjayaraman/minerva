@@ -18,7 +18,7 @@ async def run_video_capture(video_frame_queue: asyncio.Queue, stop_event: asynci
     Runs until stop_event is set. Non-fatal — if camera is unavailable, logs and exits.
     """
     loop = asyncio.get_running_loop()
-    interval = 1.0 / max(VIDEO_STREAM_FPS, 1)
+    interval = 1.0 / max(VIDEO_STREAM_FPS, 0.1)
 
     cam = await loop.run_in_executor(None, _open_camera)
     if cam is None:

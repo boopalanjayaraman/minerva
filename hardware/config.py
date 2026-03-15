@@ -32,7 +32,7 @@ CAMERA_RESOLUTION   = (
 )
 
 # Video streaming (clinical sessions — frames sent to Gemini at this rate)
-VIDEO_STREAM_FPS = int(os.getenv("VIDEO_STREAM_FPS", "1"))
+VIDEO_STREAM_FPS = float(os.getenv("VIDEO_STREAM_FPS", "1"))
 
 # WebSocket reconnect
 WS_RECONNECT_DELAY = float(os.getenv("WS_RECONNECT_DELAY", "3.0"))
