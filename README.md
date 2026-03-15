@@ -47,24 +47,71 @@ Minerva also provides a **web interface** as a fallback for scenarios where the 
 ## Architecture
 
 ```
-                    +-----------------+
-                    |   Pi Zero 2W    |
-                    |  (Wake Words)   |
-                    +--------+--------+
-                             |
-                     WebSocket (audio/video)
-                             |
-                    +--------v--------+
-                    |  FastAPI Backend |----> Gemini Live API (Vertex AI)
-                    |  (Cloud Run)    |----> MongoDB Atlas
-                    +--------+--------+----> Google Cloud Storage
-                             |        |----> Twilio (WhatsApp/SMS/Call)
-                        REST API      +----> EHRbase (OpenEHR Sandbox)
-                             |
-                    +--------v--------+
-                    |  React Frontend |
-                    | (Firebase Auth) |
-                    +-----------------+
+ ┌─────────────────────────────────────────────────────────────────────────────┐
+ │  HARDWARE DEVICE                                                           │
+ │  Raspberry Pi Zero 2W · WiFi · Bluetooth                                   │
+ │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  ┌───────────────┐   │
+ │  │ OpenWakeWord │  │  Pi Camera   │  │ BT Mic/Spkr  │  │  Session Mgr  │   │
+ │  │ (ONNX, local)│  │  (picamera2) │  │  (PyAudio)   │  │  (httpx + ws) │   │
+ │  └──────────────┘  └──────────────┘  └──────────────┘  └───────┬───────┘   │
+ └────────────────────────────────────────────────────────────────┬────────────┘
+                            WebSocket (PCM audio + JPEG video)    │
+                                                                  │
+ ┌────────────────────────────────────────────────────────────────┬────────────┐
+ │  WEB APPLICATION                                              │            │
+ │  React · TypeScript · Vite · TailwindCSS                      │            │
+ │  Firebase Auth (Google OAuth) · Firebase Hosting               │            │
+ │  ┌──────────┐ ┌──────────────┐ ┌───────────┐ ┌────────────┐  │            │
+ │  │Dashboard │ │ Live Session │ │  Quick    │ │  Audit     │  │            │
+ │  │ (stats,  │ │ (audio+video │ │  Consult  │ │  Trail     │  │            │
+ │  │  SOAP    │ │  streaming,  │ │ (audio    │ │  (logs,    │  │            │
+ │  │  notes,  │ │  photo       │ │  only,    │ │  activity  │  │            │
+ │  │  EHR     │ │  capture)    │ │  Q&A)     │ │  history)  │  │            │
+ │  │  sync)   │ │              │ │           │ │            │  │            │
+ │  └──────────┘ └──────────────┘ └───────────┘ └────────────┘  │            │
+ └────────────────────────────────────────────────────────────────┘            │
+                            REST API + WebSocket                              │
+                                                                              │
+ ┌────────────────────────────────────────────────────────────────────────────┐│
+ │  BACKEND SERVICE — FastAPI on Google Cloud Run                            ││
+ │                                                                           ││
+ │  ┌─────────────────────────────── AI Agents ───────────────────────────┐  ││
+ │  │                                                                     │  ││
+ │  │  Live Clinical Agent         Quick Consult Agent                    │  ││
+ │  │  (Gemini Live 2.5 Flash      (Gemini Live 2.5 Flash                │  ││
+ │  │   Native Audio, Vertex AI)    Native Audio, Vertex AI)             │  ││
+ │  │  Audio+Video · Proactive     Audio only · Turn-based               │  ││
+ │  │                                                                     │  ││
+ │  │  Analyzer/Summarizer Agent   Notification Agent                    │  ││
+ │  │  (ADK, gemini-2.5-flash)     (ADK, gemini-2.5-flash)              │  ││
+ │  │  SOAP notes · Multimodal     WhatsApp/SMS/Voice Call               │  ││
+ │  │                                                                     │  ││
+ │  │  EHR Integration Agent       Knowledge Agent                       │  ││
+ │  │  (ADK, gemini-2.5-flash)     (ADK, gemini-2.5-flash)              │  ││
+ │  │  OpenEHR composition sync    Vector search over WHO docs           │  ││
+ │  │                                                                     │  ││
+ │  └─────────────────────────────────────────────────────────────────────┘  ││
+ │                                                                           ││
+ │  ┌──────────────────────── Knowledge Layer (RAG) ──────────────────────┐  ││
+ │  │  WHO Essential Medicines (Adult + Child)                            │  ││
+ │  │  Emergency Triage (ETAT, IMCI, MO Triage)                          │  ││
+ │  │  Chunked + embedded (text-embedding-004, 768-dim)                  │  ││
+ │  │  Injected at session start by category                             │  ││
+ │  └─────────────────────────────────────────────────────────────────────┘  ││
+ └──────────┬──────────────┬──────────────┬──────────────┬──────────────────┘│
+            │              │              │              │                    │
+ ┌──────────v──────────────v──────┐  ┌────v────┐  ┌─────v──────┐            │
+ │  DATABASE — MongoDB Atlas      │  │ Twilio  │  │  EHRbase   │            │
+ │  Sessions, Users, Contacts,    │  │ WhatsApp│  │  (OpenEHR  │            │
+ │  Audit Logs, API Keys          │  │ SMS     │  │   Sandbox) │            │
+ │  ┌───────────────────────────┐ │  │ Voice   │  │            │            │
+ │  │ knowledge_chunks          │ │  │ Call    │  │            │            │
+ │  │ (Vector Search Index,     │ │  └─────────┘  └────────────┘            │
+ │  │  768-dim embeddings)      │ │                                          │
+ │  └───────────────────────────┘ │  ┌───────────────────────┐              │
+ │                                │  │ Google Cloud Storage  │              │
+ └────────────────────────────────┘  │ (Photo Attachments)   │              │
+                                     └───────────────────────┘
 ```
 
 ### Monorepo Structure
@@ -129,17 +176,14 @@ Minerva uses six specialized AI agents, each handling a distinct part of the cli
 - **Tools**: `create_ehr()`, `post_composition()`, `mark_sync_failed()`
 - **Retry**: 1 retry after 5s; manual re-trigger via `POST /api/sessions/{id}/sync`
 
-### 5. Knowledge Agent (Agentic RAG)
-- **Built with**: Google Agent Development Kit (ADK)
-- **Model**: `gemini-2.5-flash`
-- **Integration**: MongoDB Atlas Vector Search
-- **Knowledge Base**: 5 WHO/emergency medicine PDFs (essential medicines for adults and children, emergency triage, childhood illness management) — vectorized and stored as 768-dimensional embeddings via `text-embedding-004`
-- **RAG Pattern**: Agentic RAG — instead of naively embedding raw transcript text, this agent reasons about clinical context and formulates proper search queries. For example, "3-year-old with fever and vomiting" becomes a targeted search for "pediatric dehydration assessment triage" against child-specific categories.
-- **Triggered**: Two phases:
-  - **Session start**: Injects baseline reference material (emergency triage basics) into the Live Agent's context
-  - **During session**: Monitors input transcriptions for clinical triggers (pediatric keywords, emergency terms, medication mentions) and dynamically retrieves relevant WHO guidelines, dosing tables, and triage protocols
-- **Debouncing**: 30-second cooldown between injections, max 5 dynamic injections per session, deduplication by chunk ID
-- **Tools**: `search_knowledge(query, category, limit)` — performs vector similarity search with optional category pre-filtering
+### 5. Knowledge Layer (Clinical RAG)
+- **Integration**: MongoDB Atlas (category-based retrieval + vector search index for future agentic queries)
+- **Knowledge Base**: 5 authoritative WHO and emergency medicine reference documents, chunked and embedded as 768-dimensional vectors via `text-embedding-004`, stored in the `knowledge_chunks` collection
+- **RAG Pattern**: One-time session-start injection — when a session begins, the backend fetches all relevant reference chunks by category and injects them as silent context into the Gemini Live Agent's context window. The agent uses these references to inform its clinical reasoning without reading them aloud.
+- **Session-type routing**:
+  - **Clinical sessions** receive: emergency triage protocols, pediatric triage, childhood illness management
+  - **Quick Consult sessions** receive: adult essential medicines, pediatric essential medicines
+- **Knowledge Agent (ADK)**: A standalone ADK agent (`gemini-2.5-flash`) with a `search_knowledge` tool for vector similarity search. Built for future agentic RAG — formulates clinical search queries from transcript context (e.g., "3-year-old with fever" becomes a targeted search for "pediatric dehydration triage"). Currently available but not invoked during live sessions; the one-time injection approach was chosen for simplicity and reliability in real-time audio sessions.
 
 ### 6. Quick Consult Agent
 - **Type**: Real-time, audio-only interaction
@@ -163,10 +207,38 @@ Minerva uses six specialized AI agents, each handling a distinct part of the cli
 | **Firebase Authentication** | Google OAuth 2.0 sign-in for the web frontend |
 | **Firebase Hosting** | Serves the React frontend as a static site |
 | **MongoDB Atlas** | Primary database for sessions, users, contacts, audit logs, API keys |
-| **MongoDB Atlas Vector Search** | Vector similarity search over embedded clinical knowledge base (Agentic RAG) |
+| **MongoDB Atlas Vector Search** | Stores embedded clinical knowledge chunks (768-dim vectors via `text-embedding-004`) for RAG context injection |
 | **Twilio** | WhatsApp messaging, SMS, and voice calls for clinical notifications |
 | **EHRbase (OpenEHR Sandbox)** | Open-source OpenEHR clinical data repository sandbox for structured EHR record sync |
 | **GitHub Actions** | CI/CD pipelines for automated build and deployment |
+
+---
+
+## Clinical Knowledge Base
+
+Minerva's knowledge layer is grounded in authoritative clinical reference documents from the World Health Organization (WHO) and established emergency medicine standards. These documents are chunked, embedded, and stored in MongoDB Atlas, then injected into the AI agent's context at session start to inform real-time clinical reasoning.
+
+### Reference Documents
+
+| Document | Category | Used By |
+|---|---|---|
+| **WHO Model List of Essential Medicines** | `adult_medicines` | Quick Consult Agent |
+| **WHO Model List of Essential Medicines for Children** | `child_medicines` | Quick Consult Agent |
+| **Emergency Triage Assessment and Treatment (ETAT) — Children** | `child_triage` | Live Clinical Agent |
+| **Emergency Care for Medical Officers — Triage in Emergencies** | `emergency_triage` | Live Clinical Agent |
+| **Integrated Management of Childhood Illness (IMCI) — Chart Booklet** | `child_management` | Live Clinical Agent |
+
+### How It Works
+
+1. **Ingestion**: PDFs are extracted, chunked (~500 tokens with overlap), and embedded using Google's `text-embedding-004` model (768 dimensions). Each chunk is stored in the `knowledge_chunks` MongoDB collection with its category, source file, page number, and embedding vector.
+2. **Session-start injection**: When a session begins, the backend fetches relevant chunks by category — clinical sessions get triage and emergency protocols, quick consults get medicines references. These are formatted as silent reference blocks and injected into the Gemini Live Agent's context window.
+3. **Agent behavior**: The AI agent uses these references to inform its clinical reasoning — citing dosing guidelines, triage protocols, and red flags — without reading the raw reference text aloud. The references act as grounding material that improves the accuracy and safety of clinical recommendations.
+
+### Why These Standards
+
+- **WHO Essential Medicines Lists** are the global standard for evidence-based medication selection, covering dosing, indications, and contraindications. They are particularly relevant for resource-limited settings where frontline workers operate.
+- **ETAT and IMCI** are WHO-endorsed protocols specifically designed for emergency triage and childhood illness management in primary and emergency care settings — exactly the contexts where Minerva operates.
+- **Emergency Triage for Medical Officers** covers adult emergency assessment, triage categorization, and initial management — the core workflow of emergency department clinicians using Minerva.
 
 ---
 
