@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import SafeIcon from '@/components/common/SafeIcon'
 import CameraPreview from '@/components/live-session/CameraPreview'
 import LiveTranscript, { type TranscriptEntry } from '@/components/live-session/LiveTranscript'
+import SampleScript from '@/components/common/SampleScript'
 import { Button } from '@/components/ui/button'
 import { sessionService } from '@/services/sessionService'
 import { attachmentService } from '@/services/attachmentService'
@@ -136,6 +137,11 @@ export default function QuickConsultContent() {
         <div className="flex-1 overflow-hidden relative">
           <LiveTranscript transcript={transcript} isRecording={isRecording} />
         </div>
+        {!isRecording && transcript.length === 0 && (
+          <div className="px-4 pb-3">
+            <SampleScript type="quick_consult" />
+          </div>
+        )}
       </div>
 
       {/* Controls */}

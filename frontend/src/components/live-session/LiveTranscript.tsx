@@ -20,7 +20,7 @@ export default function LiveTranscript({ transcript, isRecording }: Props) {
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-baseline gap-2 mb-1">
-                <span className="text-xs font-semibold text-foreground">{entry.role === 'user' ? 'You' : 'Gemini'}</span>
+                <span className="text-xs font-semibold text-foreground">{entry.role === 'user' ? 'You' : 'Minerva'}</span>
                 <span className="text-xs text-muted-foreground">{entry.timestamp}</span>
               </div>
               <p className="text-sm text-foreground leading-relaxed break-words">{entry.content}</p>

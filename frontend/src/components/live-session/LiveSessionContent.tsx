@@ -4,6 +4,7 @@ import SafeIcon from '@/components/common/SafeIcon'
 import CameraPreview from './CameraPreview'
 import SessionControls from './SessionControls'
 import LiveTranscript, { type TranscriptEntry } from './LiveTranscript'
+import SampleScript from '@/components/common/SampleScript'
 import { sessionService } from '@/services/sessionService'
 import { attachmentService } from '@/services/attachmentService'
 import { useMicStream } from '@/hooks/useMicStream'
@@ -159,6 +160,11 @@ export default function LiveSessionContent() {
         <div className="flex-1 overflow-hidden relative">
           <LiveTranscript transcript={transcript} isRecording={isRecording} />
         </div>
+        {!isRecording && transcript.length === 0 && (
+          <div className="px-4 pb-3">
+            <SampleScript type="clinical" />
+          </div>
+        )}
       </div>
 
       <SessionControls isRecording={isRecording} isLoading={isLoading} onStart={handleStart} onCapture={handleCapture} onEnd={handleEnd} isClient={true} />
