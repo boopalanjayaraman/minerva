@@ -42,6 +42,8 @@ Minerva is a wearable AI assistant that lets clinicians focus entirely on the pa
 
 Minerva also provides a **web interface** as a fallback for scenarios where the hardware device is unavailable. The web app supports the full workflow — live audio, camera capture, and AI interaction — directly from a mobile phone or desktop browser. This makes it useful for telehealth consultations, field deployments where hardware hasn't been provisioned, testing, and training.
 
+**Try it live:** [https://marine-bebop-489917-t1.web.app/login](https://marine-bebop-489917-t1.web.app/login)
+
 ### Two Session Types
 
 | Mode | Use Case | Features |
